@@ -47,7 +47,7 @@ struct carlife {
   int failed;                                   /* CL_FAILED set, no more talking */
   u32 opened_ms;
   int handshake_done;
-  int hello_sent, video_fmt_sent, auth_seen;
+  int hello_sent, video_fmt_sent, auth_seen, device_sent;
   char nonce[40];
   int encrypted;
   u8 key[32];
@@ -231,6 +231,7 @@ static const u8 *cmd_plain(carlife *c, const u8 *body, u32 n, u32 *outn)
 /* ---- handshake pieces ---- */
 static void send_device_info(carlife *c)
 {
+  if (c->device_sent) return;
   pbuf p; pbi(&p);
   pb_str(&p.w, 1, "Android");
   pb_str(&p.w, 4, "Baidu");
@@ -238,7 +239,7 @@ static void send_device_info(carlife *c)
   pb_str(&p.w, 20, "37");
   pbu32(&p.w, 21, 37);
   pb_str(&p.w, 24, "4.1.9.3");
-  if (p.w.n > 0) reply(c, M_DEVICE, p.b, (u32)p.w.n, "device info", 1);
+  if (p.w.n > 0) { c->device_sent = 1; reply(c, M_DEVICE, p.b, (u32)p.w.n, "device info", 1); }
 }
 static void send_channel_info(carlife *c)
 {
@@ -385,7 +386,7 @@ static void on_cmd(carlife *c, u32 msgid, const u8 *body, u32 n)
     fmt(line, sizeof line, "[cl] 0x1004b authenResult = %s (nonce %s)", passed ? "PASSED" : "REFUSED", c->nonce);
     c_log(c, 1, line);
     c_event(c, CL_EV_AUTH, passed, 0, 0);
-    if (!passed) { fail(c, "[cl] the phone refused this head unit (0x1004b = 0); try carlife_nonce = time"); return; }
+    if (!passed) { fail(c, "[cl] the phone refused this head unit (0x1004b = 0); the other nonce form is set for the next try"); return; }
     if (!c->video_fmt_sent) send_video_format(c);      /* plaintext path: the phone skips 0x1006e */
     return;
   }
@@ -393,7 +394,12 @@ static void on_cmd(carlife *c, u32 msgid, const u8 *body, u32 n)
     pbuf b; pbi(&b);
     make_nonce(c);
     pb_str(&b.w, 1, c->nonce);
-    if (b.w.n > 0) reply(c, M_MD_ACK, b.b, (u32)b.w.n, "MD_INFO ack", 1);
+    if (b.w.n > 0) {
+      /* the official CarLife+ app weighs the device info and the nonce together and refuses when the device
+       * info has not gone out before the ack (0x18048); CarWith takes either order (carone, 2026-12) */
+      send_device_info(c);
+      reply(c, M_MD_ACK, b.b, (u32)b.w.n, "MD_INFO ack", 1);
+    }
     return;
   }
   case R_PROOF:

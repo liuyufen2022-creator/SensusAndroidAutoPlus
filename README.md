@@ -14,12 +14,16 @@ Android Auto+ 可在 Volvo Sensus IHU 3.2 车机上运行，支持 Android Auto 
 > [!IMPORTANT]
 > **本项目与 Volvo 或 Google 均无关联。** 仓库不包含 Volvo 固件。“Android Auto”是 Google 的商标。
 
-## 功能（最新版本 v3.6.2）
+## 功能（最新版本 v3.6.3）
 
 - **Android Auto：** 保持原项目的有线和 Wi-Fi 使用方式。
 - **CarLife 手机互联（独立适配的 CarLife+ 协议）：** 在车机设置中将 **Phone link（手机互联）** 设为 **CarLife**，即可通过 Wi-Fi 连接百度 CarLife+，或小米 CarWith 中的 CarLife 插件。无需 USB 数据线或蓝牙。CarLife 与 Android Auto 是两套不同的协议，本 fork 在原有 Android Auto 协议栈之外**单独适配了 CarLife+ 车机端协议**（握手、RSA/AES 加密、H.264 视频、PCM 音频、触控），Android Auto 原有功能保持不变。
 - **连接步骤：** 在手机上打开 CarLife+（或 CarWith 的 CarLife 插件），停留在等待车辆连接的页面并开启手机热点；让车机连接该热点，然后打开 Android Auto+。
-- **实车验证环境（v3.6.2）：** **小米手机 + Volvo V60 T5（2020 款）** 实测通过：通过小米 CarWith 连接后，声音、图像、触控均正常。其他手机品牌/型号、车机年款、IHU 版本及 CarWith 版本的组合未做完整验证，**不保证一定可用**。
+- **实车验证环境：** **小米手机 + Volvo V60 T5（2020 款）** 实测通过（v3.6.2，CarWith 通道）：声音、图像、触控均正常。**v3.6.3 新适配官方百度 CarLife+ App（三星等非小米手机）**，见下条；其他手机品牌/型号、车机年款、IHU 版本及 App 版本的组合未做完整验证，**不保证一定可用**。
+- **官方百度 CarLife+（三星等手机）适配（v3.6.3）：** 官方 CarLife+ App 与小米 CarWith 的 CarLife 通道在车机端有三处不同，均已修复：
+  1. **发现**：车机现在监听手机每 2 秒发往 UDP 7999 的 beacon，并向 UDP 8999 发送含 "carlifehost" 的查询（百度官方车机库 WifiConnectManager 即靠 7999 取得手机 IP）；车机同时在自己的 7 通道端口组上监听"手机反连车机"（MD-Lib 模式）；/24 网段扫描修复了字节序错误（此前扫的是错误的一个八位组），并新增扫描车机自身所在网段——三星热点的网段通常不在 192.168.43/44/45.x 之列，这正是"一直找不到手机"的最可能原因。仍找不到时可在 `AAProdigy/settings.txt` 里用 `phone_address` 直接写手机 IP。
+  2. **握手顺序**：官方 CarLife+ 要求 0x18003 设备信息先于 0x18048 授权应答发出（carone 实测记录），否则 0x1004b 授权被拒；现在设备信息在收到 0x10004 后即先发。
+  3. **nonce 格式**：官方 CarLife+ 要求时间串 `2.0;yyyy-MM-dd-HH-mm-ss`，CarWith/Car+ 要求 32 位 hex。现在默认 hex 起步，被拒后自动换时间串重试，并记住通过的那种格式（`carlife_nonce = 1` 仍可强制时间串）。
 - **9 英寸竖屏车机：** 应用会向手机请求 **768×1024** 竖屏画面。手机应用是否能按竖屏布局显示取决于手机端；CarWith 有竖屏选项，百度 CarLife+ 目前不支持。
 - **仪表盘显示限制：** CarLife 只有一路视频流，机制与 CarPlay / Android Auto 不同，因此驾驶员显示屏中间位置目前**无法显示地图或转向提示卡**，只能显示歌曲名称和歌手。除非全盘重写视频/仪表管线，否则暂时无法解决。
 
@@ -27,11 +31,11 @@ Android Auto+ 可在 Volvo Sensus IHU 3.2 车机上运行，支持 Android Auto 
 
 ## 安装
 
-1. 从[最新版本 v3.6.2](https://github.com/don2ccc/SensusAndroidAutoPlus/releases/tag/v3.6.2)下载 `AndroidAutoPlus_v3.6.2.vbf`（[直接下载](https://github.com/don2ccc/SensusAndroidAutoPlus/releases/download/v3.6.2/AndroidAutoPlus_v3.6.2.vbf)）。
+1. 从[最新版本 v3.6.3](https://github.com/don2ccc/SensusAndroidAutoPlus/releases/tag/v3.6.3)下载 `AndroidAutoPlus_v3.6.3.vbf`（[直接下载](https://github.com/don2ccc/SensusAndroidAutoPlus/releases/download/v3.6.3/AndroidAutoPlus_v3.6.3.vbf)）。
 2. 将 `.vbf` 放在 USB 随身碟的文件夹中，例如 `AAProdigy/`。**不要将 `.vbf` 放在 USB 根目录**：车辆自带的软件更新可能会将它误判为 Gracenote 更新，导致应用图标未安装。
 3. 在车机 Homebrew 中选择 **Repositories → Install from USB**，并按提示安装。
 
-此安装会替换现有的 Android Auto+（使用相同的应用 ID）。本版本的 `sw_version` 为 **DQ**（v3.6.1 为 **DP**，上游 3.6.0 为 **DN**）。
+此安装会替换现有的 Android Auto+（使用相同的应用 ID）。本版本的 `sw_version` 为 **DR**（v3.6.2 为 **DQ**，v3.6.1 为 **DP**）。
 
 感谢 **Joker** 提供 IHU 3.0/3.1 实现，并为驾驶员显示屏（DIM）带来地图显示。
 
@@ -61,12 +65,16 @@ Android Auto+ runs on Volvo Sensus IHU 3.2 head units and supports Android Auto 
 > [!IMPORTANT]
 > **This project is not affiliated with Volvo or Google.** No Volvo firmware is included. “Android Auto” is a trademark of Google.
 
-## Features (latest release: v3.6.2)
+## Features (latest release: v3.6.3)
 
 - **Android Auto:** The original wired and Wi-Fi behavior remains unchanged.
 - **CarLife phone link (separate CarLife+ protocol adaptation):** In the head unit settings, set **Phone link** to **CarLife** to connect over Wi-Fi to Baidu CarLife+ or the CarLife plugin in Xiaomi CarWith. No USB cable or Bluetooth is needed. CarLife and Android Auto are two different protocols; on top of the existing Android Auto stack this fork **separately implements the CarLife+ head-unit protocol** (handshake, RSA/AES encryption, H.264 video, PCM audio, touch). The existing Android Auto behavior is unchanged.
 - **How to connect:** Open CarLife+ (or the CarLife plugin in CarWith) on the phone and leave it on the screen waiting for the car, with the phone hotspot enabled. Let the car join that hotspot, then open Android Auto+.
-- **Tested setup (v3.6.2):** **Xiaomi phone + Volvo V60 T5 (2020)** verified: when connected through Xiaomi CarWith, audio, video and touch all work. Other phone brands/models, model years, IHU versions and CarWith versions have not been fully verified and are **not guaranteed to work**.
+- **Tested setup:** **Xiaomi phone + Volvo V60 T5 (2020)** verified in v3.6.2 through the CarWith channel: audio, video and touch all work. **v3.6.3 adds the official Baidu CarLife+ app (Samsung and other non-Xiaomi phones)**, see below; other combinations have not been fully verified and are **not guaranteed to work**.
+- **Official Baidu CarLife+ (Samsung etc., v3.6.3):** the official app differs from the CarWith channel in three places, all fixed:
+  1. **Discovery:** the unit now listens for the phone's beacon on UDP 7999 (the phone sends one every two seconds; Baidu's own head-unit library takes the phone's address from it) and asks on UDP 8999 with a "carlifehost" query; it also listens on its own seven ports for a phone that dials in (MD-Lib mode). The /24 scan had its octet order fixed (it scanned the wrong one), and the unit's own private network is scanned as well — a Samsung hotspot usually answers on a network outside 192.168.43/44/45.x, which is the likely reason the phone was never found. `phone_address` in `AAProdigy/settings.txt` remains the manual way.
+  2. **Handshake order:** the official app weighs the device info (0x18003) and the nonce (0x18048) together and refuses when the device info has not gone out first (carone's field notes); it now goes out as soon as 0x10004 arrives.
+  3. **Nonce form:** the official app wants the clock nonce `2.0;yyyy-MM-dd-HH-mm-ss`, CarWith/Car+ the 32-hex one. The unit starts with hex, turns to the clock one when refused, and keeps whichever form got past (`carlife_nonce = 1` forces the clock one).
 - **9-inch portrait head unit:** The app requests a **768×1024** portrait picture. Whether the phone app lays out its UI vertically depends on the app: CarWith has a portrait option; Baidu CarLife+ currently does not.
 - **Driver display limitation:** CarLife uses a single video stream and works differently from CarPlay / Android Auto, so the center of the driver display currently **cannot show the map or turn cards**, only the song title and artist. This cannot be solved without rewriting the video/driver-display pipeline.
 
@@ -74,11 +82,11 @@ See [the detailed documentation](docs/DETAILS.md) for settings, logs, certificat
 
 ## Installation
 
-1. Download `AndroidAutoPlus_v3.6.2.vbf` from the [latest release](https://github.com/don2ccc/SensusAndroidAutoPlus/releases/tag/v3.6.2) ([direct download](https://github.com/don2ccc/SensusAndroidAutoPlus/releases/download/v3.6.2/AndroidAutoPlus_v3.6.2.vbf)).
+1. Download `AndroidAutoPlus_v3.6.3.vbf` from the [latest release](https://github.com/don2ccc/SensusAndroidAutoPlus/releases/tag/v3.6.3) ([direct download](https://github.com/don2ccc/SensusAndroidAutoPlus/releases/download/v3.6.3/AndroidAutoPlus_v3.6.3.vbf)).
 2. Put the `.vbf` in a folder on a USB stick, for example `AAProdigy/`. **Do not put the `.vbf` in the USB root**: the car's own software updater may mistake it for a Gracenote update, and the app icon will not be installed.
 3. In Homebrew on the head unit, select **Repositories → Install from USB** and follow the prompts.
 
-This replaces the existing Android Auto+ installation (same application ID). The `sw_version` of this build is **DQ** (v3.6.1 was **DP**, upstream 3.6.0 was **DN**).
+This replaces the existing Android Auto+ installation (same application ID). The `sw_version` of this build is **DR** (v3.6.2 was **DQ**, v3.6.1 was **DP**).
 
 Thanks to **Joker** for the IHU 3.0/3.1 implementation and for bringing maps to the driver display (DIM).
 

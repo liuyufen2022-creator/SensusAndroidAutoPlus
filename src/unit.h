@@ -77,7 +77,7 @@ typedef struct {
   int defaults;                                        /* which round of new values "as they come" this unit has had, see settings_load */
   int map_song;                                        /* 1: what plays is told on the live map too, below it, and the phone keeps to what is above. */
   int carlife;                                         /* 1: connect to a phone's CarLife+ / CarWith / Car+ (Wi-Fi) instead of Android Auto */
-  int carlife_nonce;                                   /* 0: "2.0;" + 32 hex digits (Car+, CarWith); 1: "2.0;yyyy-MM-dd-HH-mm-ss" (CarLife) */
+  int carlife_nonce;                                   /* 0: by itself — it starts with "2.0;" + 32 hex digits (Car+, CarWith) and turns to "2.0;yyyy-MM-dd-HH-mm-ss" (the official CarLife+) when the phone refuses one and keeps the one that got past; 1: the clock nonce, forced */
 } settings;
 extern settings g_set;
 void settings_load(void);
@@ -109,6 +109,9 @@ int  cl_net_recv(u32 s, void *p, int cap);
 int  cl_net_send(u32 s, const void *p, int len, u32 ms);
 void cl_net_close(u32 s);
 int  cl_net_wait(const u32 *s, int n, u32 *ready, int most, u32 ms);
+u32  cl_net_take(int ch);                             /* a connection the phone dialled in with, on this channel (CL_*); 0xFFFFFFFF when there is none */
+void cl_in_drop(void);                                /* the dialled-in connections left over from a round before */
+void cl_in_stop(void);                                /* the unit stops listening for phones that dial in */
 
 int  cl_run(void);                                    /* one attempt at a CarLife phone: find, connect, run until it ends */
 int  cl_active(void);                                 /* a CarLife session is up or being set up */

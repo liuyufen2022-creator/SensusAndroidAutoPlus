@@ -32,6 +32,8 @@ static int video_on, first_frame;
 static int audio_on[3], focus_asked;
 static int touch_id = -1;
 static char fail_why[180];
+static int nonce_pref = -1;                            /* the nonce that last got past the phone: 0 "2.0;<hex>", 1 "2.0;<time>"; -1: nothing known yet */
+static int nonce_used;                                 /* the form this session is told to use */
 
 /* where the page shows the picture (glass) and where within it the picture is drawn, letter-boxed */
 static volatile int gx, gy, gw, gh, dx, dy, dw, dh;
@@ -119,7 +121,17 @@ static void on_event(void *ctx, int ev, int a, int b, const char *text)
     }
     break;
   case CL_EV_AUTH:
-    if (!a) { auth_refused = 1; LOG("[cl] the phone has refused this head unit (authentication failed)"); }
+    if (!a) {
+      auth_refused = 1;
+      LOG("[cl] the phone has refused this head unit (authentication failed)");
+      if (!g_set.carlife_nonce) {                      /* the official CarLife+ wants the clock nonce, CarWith the hex one: turn away from the refused form */
+        nonce_pref = 1 - nonce_used;
+        LOG("[cl] the nonce was refused: the next try uses the %s one", nonce_pref ? "clock" : "random hex");
+      }
+    } else {
+      nonce_pref = nonce_used;                         /* this form got past the phone: keep it for the next session */
+      LOG("[cl] the phone accepted the %s nonce", nonce_pref ? "clock" : "random hex");
+    }
     break;
   case CL_EV_AUDIO_FMT:
     if (a >= 0 && a < 3 && !audio_on[a]) { audio_on[a] = 1; sound_stream(a, 1); }
@@ -203,7 +215,9 @@ static int dial_all(u32 ip, char *why, int cap)
   for (int i = 0; i < CL_CHANNELS; i++) {
     /* VR (voice) and DATA are not needed for the picture, the touch or the sound: go on without them when the phone has no such port */
     int optional = i == CL_VR || i == CL_DATA;
-    u32 s = NOSOCK; int e = 0, tries = optional ? 1 : 3;
+    u32 s = cl_net_take(i);                             /* a phone in MD-Lib mode dials in instead of waiting to be called */
+    int came = s != NOSOCK;
+    int e = 0, tries = came ? 0 : (optional ? 1 : 3);
     for (int t = 0; t < tries && s == NOSOCK; t++) {
       s = cl_net_dial(ip, ports[i], 500, &e);
       if (s == NOSOCK && t + 1 < tries) Sleep(t == 0 ? 100 : 250);
@@ -215,7 +229,7 @@ static int dial_all(u32 ip, char *why, int cap)
       return 0;
     }
     sock[i] = s;
-    LOG("[cl] port %d connected", ports[i]);
+    LOG("[cl] port %d connected%s", ports[i], came ? ", the phone dialled in" : "");
   }
   return sock[CL_CMD] != NOSOCK && sock[CL_VIDEO] != NOSOCK && sock[CL_TOUCH] != NOSOCK;
 }
@@ -315,13 +329,14 @@ static void reset_state(void)
   for (int i = 0; i < 3; i++) audio_on[i] = 0;
   for (int i = 0; i < CL_CHANNELS; i++) { sock[i] = NOSOCK; rx_len[i] = 0; }
   fail_why[0] = 0;
+  cl_in_drop();                                        /* the connections a dialled-in phone left from a round before */
 }
 
 int cl_run(void)
 {
-  static int auto_nonce;                               /* authentication refused with the hex nonce: try the time one after */
   static int inited;
-  int nonce = g_set.carlife_nonce ? 1 : auto_nonce;
+  int nonce = g_set.carlife_nonce ? 1 : (nonce_pref >= 0 ? nonce_pref : 0);
+  nonce_used = nonce;
   int failed = 0, retry = 0;
   char why[260];
   char end_why[200];
@@ -416,10 +431,6 @@ int cl_run(void)
   }
 
   /* ---- the end ---- */
-  if (failed && auth_refused && !nonce) {
-    auto_nonce = 1;
-    LOG("[cl] authentication was refused with the random nonce: the next try uses the clock instead");
-  }
   lock_in(&lk);
   active = 0;
   if (core) {

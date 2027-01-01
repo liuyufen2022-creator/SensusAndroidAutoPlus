@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """CarLife+ 车机端（HU）探测脚本 —— 在 PC 上验证手机端 CarWith / Car+ / 官方 CarLife+ 的无线连接。
 
+自动发现与车机端 v3.6.3 相同：先 TCP 扫 7240，再听 UDP 7999 beacon / 发 UDP 8999 "carlifehost" 查询
+（百度官方 CarLife+ App 在等待连接时会发 beacon；查询应答里也能拿到手机 IP）。
+
 用法（PC 连上手机热点后运行）：
     python tests/carlife_probe.py                 # 自动找开 7240 的设备并连接
     python tests/carlife_probe.py --host 192.168.43.1
@@ -690,8 +693,7 @@ def local_ips():
     return [ip for ip in ips if not ip.startswith("127.")]
 
 
-def scan_7240():
-    found = []
+def scan_candidates():
     cands = []
     for ip in local_ips():
         pre = ip.rsplit(".", 1)[0]
@@ -702,37 +704,102 @@ def scan_7240():
     for ip in ("192.168.43.1", "192.168.44.1", "192.168.45.1", "192.168.0.1", "192.168.1.1"):
         if ip not in cands:
             cands.append(ip)
+    return cands
 
-    def probe(ip):
-        s = socket.socket()
-        s.settimeout(0.35)
-        try:
-            s.connect((ip, PORTS["CMD"]))
-            return ip
-        except OSError:
-            return None
-        finally:
-            s.close()
 
+def probe_7240(ip, timeout=0.5):
+    s = socket.socket()
+    s.settimeout(timeout)
+    try:
+        s.connect((ip, PORTS["CMD"]))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def scan_7240():
+    found = []
     with ThreadPoolExecutor(128) as ex:
-        for ip in ex.map(probe, cands):
+        for ip in ex.map(lambda a: a if probe_7240(a, 0.35) else None, scan_candidates()):
             if ip:
                 found.append(ip)
     return found
 
 
+def udp_discover(seen, seconds):
+    """车机侧同款 UDP 发现：听手机每 2 秒发往 7999 的 beacon，并向 8999 发 "carlifehost" 查询。
+    返回本轮新发现、且回答过的手机 IP。百度官方车机库（WifiConnectManager）即靠 7999 取得手机 IP。"""
+    found = []
+    try:
+        bs = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        bs.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        bs.bind(("0.0.0.0", 7999))
+        bs.settimeout(0.4)
+    except OSError as e:
+        print("  ! UDP 7999 监听失败: %s（别的程序占着？）" % e, flush=True)
+        bs = None
+    qs = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    qs.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    qs.settimeout(0.4)
+    q = b'{"carlifehost":"carlife","status":"query"}'
+    targets = ["255.255.255.255"] + scan_candidates() + list(seen)
+    t0, last_q = time.time(), -99.0
+    while time.time() - t0 < seconds and not _stop:
+        if time.time() - t0 - last_q >= 2.0:
+            last_q = time.time() - t0
+            for t in targets:
+                try:
+                    qs.sendto(q, (t, 8999))
+                except OSError:
+                    pass
+        if bs is not None:
+            try:
+                _, addr = bs.recvfrom(2048)
+                if addr[0] not in found and addr[0] not in seen:
+                    found.append(addr[0])
+                    print("★ UDP 7999 beacon 来自 %s" % addr[0], flush=True)
+            except socket.timeout:
+                pass
+            except OSError:
+                break
+        try:
+            p, addr = qs.recvfrom(2048)
+            if b"carlifehost" in p and addr[0] not in found and addr[0] not in seen:
+                found.append(addr[0])
+                print("★ UDP 8999 查询应答来自 %s: %s" % (addr[0], p[:64]), flush=True)
+        except socket.timeout:
+            pass
+        except OSError:
+            break
+    if bs is not None:
+        bs.close()
+    qs.close()
+    return found
+
+
 def find_host(wait_s):
-    """找开着 7240 的手机；默认优先网关地址。"""
+    """找开着 7240 的手机；默认优先网关地址。同时做 UDP 7999/8999 发现（与车机端 v3.6.3 相同），
+    UDP 发现的地址再单独试 7240——手机可能开端口较晚或只应答查询。"""
     t0 = time.time()
     last = 0
+    udp_seen = []
     while time.time() - t0 < wait_s and not _stop:
         ips = scan_7240()
         if ips:
             return ips[0]
+        for ip in udp_discover(udp_seen, 4.0):
+            udp_seen.append(ip)
+            print("UDP 发现 %s，试 7240 …" % ip, flush=True)
+            if probe_7240(ip):
+                return ip
+        for ip in list(udp_seen):
+            if probe_7240(ip):
+                return ip
         if time.time() - last > 3:
             last = time.time()
             print("… 未发现开着 7240 的设备（手机端先打开 CarWith/CarLife 无线连接）", flush=True)
-        time.sleep(1.0)
     return None
 
 
