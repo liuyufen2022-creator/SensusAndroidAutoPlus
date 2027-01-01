@@ -292,14 +292,24 @@ Item {
         }
 
         // -- settings --
-        Column {
-            objectName: "settings"; visible: plane.leaf === 1
+        // The rows are compact enough that all of them fit the page of the units the app was built for; the Flickable
+        // is the safety net for a screen too small for that (drag over the title and the gaps between cards).
+        Flickable {
+            objectName: "settingsScroll"
+            visible: plane.leaf === 1
+            anchors.fill: parent
+            clip: true
+            contentWidth: width
+            contentHeight: rows.height
+            flickableDirection: Flickable.VerticalFlick
+            Column {
+            objectName: "settings"
             property bool carded: plane.display > 0 && plane.map === 3 && !plane.smallDisplay
             property int more: (plane.mic ? 0 : 1) + (carded ? 2 : 0)      // cards that are not always there
-            property int lineHeight: [88, 80, 68, 58][more]
-            property int cardHeight: [116, 96, 82, 74][more]
+            property int lineHeight: [70, 64, 58, 52][more]
+            property int cardHeight: [84, 84, 72, 64][more]
             id: rows
-            width: parent.width; spacing: [16, 12, 12, 10][more]
+            width: parent.width; spacing: [8, 10, 8, 6][more]
             Item {
                 width: parent.width; height: 60
                 Text { anchors.verticalCenter: parent.verticalCenter; text: "设置"; color: plane.ink; font.pixelSize: 38 }
@@ -329,6 +339,7 @@ Item {
                 Flip { objectName: "fullScreen"; width: plane.wireless ? parent.width : (parent.width - parent.spacing) / 2; height: rows.cardHeight; name: "全屏"; hint: "启动时进入全屏"; now: plane.fullScreen; onPicked: plane.command(14, value) }
             }
             Flip { objectName: "microphone"; visible: !plane.mic; width: parent.width; height: rows.cardHeight; name: "麦克风"; now: plane.mic; onPicked: plane.command(7, value) }      // only for who had it off: else there is no way back
+            }
         }
 
         // -- the last lines of the log --

@@ -52,6 +52,10 @@ CarLife 手机互联原有三种连法中的"手机热点"一种；本版补全�
 
 **测试同步更新**：`tests/page.py`、`tests/page51.py`、`tests/emulate.py`、`tests/core_test.py`、`tests/preview.py` 中断言的界面文字全部换成新的中文文案；`core_test.py` 的日志解码由 latin-1 改为 UTF-8（C 核心现在输出中文）。全数通过（与汉化前基线一致；`unicorn` 缺失导致的模拟器故事在 ARM64/Py3.15 上本就无法运行，基线相同）。
 
+### 四、其他修复
+
+- **设置页不再溢出**：行高与行距收紧（`lineHeight`/`cardHeight`/`spacing` 三张表），四种可选卡片状态（地图卡片开/关 × 麦克风开/关）的全部内容都放得进 768×1024 竖屏的页面高度——此前底部几行（全屏行、以及麦克风关时的麦克风行）被底栏盖住，既看不到也点不到。设置页另放入 `Flickable` 兜底：屏幕更小或横屏时，在标题与卡片间隙处拖拽即可滚动。`tests/page.py` 首次全部断言通过——此前的 19 个布局/点击失败与 1 次崩溃皆源于此溢出。
+
 ## v3.6.2（2026-12-31，sw_version DQ）
 
 - CarLife/CarWith 视频修复：被从 NAL 中间切断的分片现在能正确解密（`core/carlife.c`）。
