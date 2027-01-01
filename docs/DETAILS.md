@@ -75,7 +75,7 @@ Android Auto+ 开着时，车机自带的 Android Auto 被挡在手机外面。�
 
 **无线的两处手机侧差异（v3.6.3 修复，官方百度 CarLife+ App）：** 握手顺序上 0x18003 设备信息须先于 0x18048 授权应答发出，否则 0x1004b 授权被拒；nonce 须为时间串 `2.0;yyyy-MM-dd-HH-mm-ss`（CarWith/Car+ 则用 32 位 hex）。现在默认 hex 起步、被拒自动换时间串并记住通过的那种（`carlife_nonce` 可强制）。
 
-**有线未实车验证的部分：** 手机 CarLife 引擎是否接受本车 `aoap.dll` 的配件身份（调研记录见 `docs/XIAOMI_PROJECTION_RESEARCH.md` 4.2 节），以及有线下的音频闭环。遇到"手机在这条数据线上说的不是 CarLife"的提示，说明手机在线缆上跑的是 Android Auto 引擎——改用 Wi-Fi，或确认手机上的 CarLife/CarWith 已选有线连接。
+**有线的实车情况（2027-01-01 晚）：** 手机进配件模式后 bulk 双向沉默——车机写超时、读 0 字节；车机自带的 Android Auto 应用走同一条驱动路同样沉默（`0 times data`），故车机应用层代码排除；沉默在驱动绑定/线/USB 口/手机四者之一，换件定位（手机→线→口）进行中，详见 CHANGELOG 的实车测试记录。手机 CarLife 引擎是否接受本车 `aoap.dll` 的配件身份（调研记录见 `docs/XIAOMI_PROJECTION_RESEARCH.md` 4.2 节）与有线下的音频闭环仍待定位完成。遇到"手机在这条数据线上说的不是 CarLife"的提示，说明手机在线缆上跑的是 Android Auto 引擎——改用 Wi-Fi，或确认手机上的 CarLife/CarWith 已选有线连接。
 
 ## 小视图
 手机画面上方、车机自己收触摸的那一条，手机导航时显示下一个转弯（标志、距离、道路），否则显示歌曲和封面，否则显示应用名。
