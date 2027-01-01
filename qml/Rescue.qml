@@ -25,9 +25,9 @@ Item {
     Column {
         x: plane.safeX + 40; y: Math.max(plane.safeY, plane.freeY) + 40; spacing: 24
         width: (plane.safeWidth > 0 ? plane.safeWidth : plane.width) - 80
-        Text { text: "Android Auto+: this page does not work"; color: "#e3e3e3"; font.pixelSize: 36 }
+        Text { text: "Android Auto+：这个页面用不了"; color: "#e3e3e3"; font.pixelSize: 36 }
         Text { width: parent.width; wrapMode: Text.WordWrap; color: "#c4c7c5"; font.pixelSize: 26; textFormat: Text.PlainText
-               text: "Something in it does not fit this unit. What went wrong is in view.log in the folder homebrew/logs/AAProdigy." }
+               text: "页面里有内容不适配这台车机。出错的地方写在 homebrew/logs/AAProdigy 文件夹的 view.log 里。" }
         Text { width: parent.width; wrapMode: Text.WordWrap; color: "#a8c7fa"; font.pixelSize: 26; textFormat: Text.PlainText; text: plane.head + "\n" + plane.detail }
     }
 }

@@ -83,9 +83,9 @@ class Unit:
         self.maps, self.aac = [], b""
 
         def log(_, level, t):
-            self.lines.append(t.decode("latin-1"))
+            self.lines.append(t.decode("utf-8", "replace"))
             if VERBOSE: print("   %7d %s" % (self.now, self.lines[-1]))
-        self.host = Host(None, Host.LOG(log), Host.EVENT(lambda _, e, a, b, t: self.events.append((e, a, b, t.decode("latin-1")))),
+        self.host = Host(None, Host.LOG(log), Host.EVENT(lambda _, e, a, b, t: self.events.append((e, a, b, t.decode("utf-8", "replace")))),
                          Host.VIDEO(lambda _, p, n, ts, c: self.video.append((C.string_at(p, n), ts, c))),
                          Host.AUDIO(lambda _, s, p, n: self.audio.__setitem__(s, self.audio[s] + C.string_at(p, n))), Host.WAKE(lambda _: None), Host.MS(lambda _: self.now),
                          Host.COVER(lambda _, p, n: self.covers.append(C.string_at(p, n) if n else b"")),
@@ -232,10 +232,10 @@ def main():
     p = phone(trusts=os.path.join(certs, "authority.pem"))
     u.start(C.byref(u.config())); talk(u, p)
     check("a phone that does not know who signed our certificate ends it, and the log says so",
-          u.stage == FAILED and "alert" in u.events[-1][3] and "unknown authority" in u.events[-1][3] and any("ours is sent" in x for x in u.lines), (u.stage, u.events[-1:], p.stage))
+          u.stage == FAILED and "警报" in u.events[-1][3] and "签发者不受信任" in u.events[-1][3] and any("ours is sent" in x for x in u.lines), (u.stage, u.events[-1:], p.stage))
     p = phone(); p.silent = True
     u.start(C.byref(u.config())); talk(u, p, ms=30000)
-    check("a phone that does not answer is greeted twice, then given up", u.stage == FAILED and [m[:3] for m in p.log] == [(0, False, 1)] * 2 and "no answer" in u.events[-1][3], p.log)
+    check("a phone that does not answer is greeted twice, then given up", u.stage == FAILED and [m[:3] for m in p.log] == [(0, False, 1)] * 2 and "没有应答" in u.events[-1][3], p.log)
     u.start(C.byref(u.config())); u.feed(b"\x01\x0b\x00\x04abcd", 8)
     check("another program's encrypted frames are noticed", any("another program" in x for x in u.lines[-3:]), u.lines[-3:])
     u.drop(b"unplugged")

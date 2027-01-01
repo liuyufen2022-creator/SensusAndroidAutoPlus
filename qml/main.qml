@@ -1,5 +1,6 @@
 // AAProdigy - the pages around the phone's picture, and the fingers on it, always dark, in Material Design 3 with the colours of SPAppstore. The program draws the
 // picture itself, over everything here (src/screen.c), and sets the properties below from what it knows (src/shell.cpp).
+// The texts of these pages are in Chinese (the fork's users are in mainland China); the unit's Qt has Volvo's font, which covers them.
 import QtQuick 2.0
 
 Item {
@@ -179,9 +180,9 @@ Item {
             width: parent.width - 108; spacing: 10
             y: ((tile.song ? parent.height - 130 : parent.height) - height) / 2
             Text { width: parent.width; elide: Text.ElideRight; font.pixelSize: 40; color: plane.ink; textFormat: Text.PlainText
-                   text: tile.live ? (plane.carlife ? "CarLife" : "Android Auto") : plane.lacking ? "One thing is missing" : plane.head }
+                   text: tile.live ? (plane.carlife ? "CarLife" : "Android Auto") : plane.lacking ? "还差一样东西" : plane.head }
             Text { width: parent.width; visible: text !== ""; wrapMode: Text.WordWrap; maximumLineCount: 4; elide: Text.ElideRight; font.pixelSize: 26; color: plane.soft; textFormat: Text.PlainText
-                   text: tile.live ? "Tap to open it" + (plane.phone !== "" ? ". " + plane.phone : "") : plane.lacking ? "Tap to see what" : plane.detail }
+                   text: tile.live ? "点按打开" + (plane.phone !== "" ? "：" + plane.phone : "") : plane.lacking ? "点按查看原因" : plane.detail }
         }
         Song { visible: tile.song; anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                height: 110 }
@@ -212,23 +213,23 @@ Item {
                     Text { text: plane.phone !== "" && plane.connected ? plane.phone : (plane.carlife ? "CarLife" : "Android Auto"); textFormat: Text.PlainText; width: parent.width; elide: Text.ElideRight; color: plane.soft; font.pixelSize: 24 }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; textFormat: Text.PlainText
-                        text: plane.identity === 3 ? "No certificate could be loaded" : plane.identity === 2 ? "Your certificate cannot be used"
-                            : plane.videoBad ? "Connected, but there is no picture" : plane.stage === 6 && plane.projecting === 0 ? (plane.carlife ? "CarLife is connected" : "Android Auto is connected") : plane.head
+                        text: plane.identity === 3 ? "证书加载失败" : plane.identity === 2 ? "你的证书不可用"
+                            : plane.videoBad ? "已连接，但没有画面" : plane.stage === 6 && plane.projecting === 0 ? (plane.carlife ? "CarLife 已连接" : "Android Auto 已连接") : plane.head
                         color: plane.stage === 8 || plane.lacking || plane.videoBad ? plane.wrong : plane.ink; font.pixelSize: 36
                     }
                 }
                 Text {
                     x: 28; y: 160; width: parent.width - 56; height: 104; visible: !plane.lacking
                     wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight; textFormat: Text.PlainText
-                    text: plane.videoBad === 2 ? "The last run ended while the car's video decoder was starting, so it is left alone. Try it only when parked."
-                        : plane.videoBad === 3 ? "The car's video decoder does not start. Unplug the phone, wait ten seconds and plug it in again."
-                        : plane.videoBad ? "The car's video decoder could not be used. The log says at which step." : plane.detail
+                    text: plane.videoBad === 2 ? "上一次运行结束时，车的视频解码器正在启动，因此这次把它搁在一边。只在停车时再试。"
+                        : plane.videoBad === 3 ? "车的视频解码器启动不了。拔掉手机，等十秒钟，再插上。"
+                        : plane.videoBad ? "车的视频解码器用不了。日志里写明了卡在哪一步。" : plane.detail
                     color: plane.soft; font.pixelSize: 25
                 }
                 Row {                              // how far the connection is
                     x: 28; y: 268; spacing: 8; visible: !plane.lacking
                     Repeater {
-                        model: ["Link", "Hello", "Secure", "Consent", "Setup", "Open", "Run"]
+                        model: ["连接", "问候", "加密", "授权", "配置", "通道", "运行"]
                         Item {
                             width: (status.width - 56 - 48) / 7; height: 32
                             property int reached: plane.stage === 6 ? 7 : Math.max(plane.got, plane.connected)
@@ -250,19 +251,19 @@ Item {
                 }
                 Row {
                     x: 28; y: 322; spacing: 16; visible: !plane.lacking
-                    Press { visible: plane.videoBad === 2; width: 300; strong: true; label: "Try anyway"; onHit: plane.command(9, 0) }
-                    Press { visible: !plane.carlife && plane.stage === 6 && (plane.projecting === 0 || plane.pages === 1) && plane.videoBad === 0; width: 360; strong: true; label: "Back to Android Auto"; onHit: plane.openPhone() }
-                    Press { width: 240; strong: plane.stage > 6; label: "Try again"; onHit: plane.command(1, 0) }
+                    Press { visible: plane.videoBad === 2; width: 300; strong: true; label: "仍然尝试"; onHit: plane.command(9, 0) }
+                    Press { visible: !plane.carlife && plane.stage === 6 && (plane.projecting === 0 || plane.pages === 1) && plane.videoBad === 0; width: 360; strong: true; label: "回到 Android Auto"; onHit: plane.openPhone() }
+                    Press { width: 240; strong: plane.stage > 6; label: "重试"; onHit: plane.command(1, 0) }
                 }
                 Column {                           // the one thing the user has to bring
                     visible: plane.lacking
                     x: 28; y: 176; width: parent.width - 56; spacing: 18
                     Text { width: parent.width; wrapMode: Text.WordWrap; color: plane.ink; font.pixelSize: 26
-                           text: plane.identity === 2 ? "The two certificate files you put on the USB stick do not belong together, or are damaged. The log says more."
-                                                      : "The built-in certificate could not be loaded. The app file may be damaged; reinstalling it should help. The log says more." }
+                           text: plane.identity === 2 ? "U 盘里放的两个证书文件不配对，或者已损坏。日志里有更多说明。"
+                                                      : "内置证书加载失败。应用文件可能损坏了；重新安装一次应该能解决。日志里有更多说明。" }
                     Text { width: parent.width; wrapMode: Text.WordWrap; color: plane.soft; font.pixelSize: 26; lineHeight: 1.25; textFormat: Text.PlainText
-                           text: plane.identity === 2 ? "Take those two files off the stick to fall back to the built-in certificate, or replace them with a matching headunit.crt and headunit.key."
-                                                      : "Android Auto+ ships with a certificate, so normally you need bring nothing. To use your own instead, put a matching headunit.crt and headunit.key in a folder named AAProdigy on a USB stick." }
+                           text: plane.identity === 2 ? "把那两个文件从 U 盘上拿走，即可改用内置证书；或者换上配对的 headunit.crt 和 headunit.key。"
+                                                      : "Android Auto+ 自带证书，通常什么都不用准备。要用自己的证书，请把配对的 headunit.crt 和 headunit.key 放进 U 盘里名为 AAProdigy 的文件夹。" }
                 }
             }
             Card {
@@ -284,9 +285,9 @@ Item {
                 width: parent.width; clip: true
                 Text { x: 28; y: 20; width: parent.width - 56; wrapMode: Text.WordWrap; color: plane.soft; font.pixelSize: 24; lineHeight: 1.15; textFormat: Text.PlainText
                        text: plane.carlife
-                           ? "CarLife over Wi-Fi: put the phone and the car in the same Wi-Fi network (join the car to the phone's hotspot, or the phone to the car's). On the phone open CarLife, Car+ or CarWith and start the wireless connection to this car."
-                           : "By cable: plug the phone in and unlock it." + " It does not matter if it is plugged in already. While this app is open, the car's own Android Auto leaves the phone alone."
-                           + (plane.wireless ? "\n\nBy Wi-Fi: join the car to the phone's hotspot. In Android Auto's settings on the phone, tap Version ten times for the developer mode, then menu: Start head unit server." : "") }
+                           ? "Wi-Fi 版 CarLife：让手机和车机在同一个网络里——车机连手机的热点、手机连车机的热点，或两者连同一个路由器的 Wi-Fi。在手机上打开 CarLife、Car+ 或 CarWith，发起到这台车的无线连接。用数据线连接时，插上即可，手机上的 CarLife/CarWith 选择有线连接。"
+                           : "有线：插上手机并解锁。" + "已经插着也没关系。本应用打开期间，车机自带的 Android Auto 不会占用手机。"
+                           + (plane.wireless ? "\n\nWi-Fi：让车机连手机的热点。在手机的 Android Auto 设置里连点“版本号”十次打开开发者模式，然后菜单：Start head unit server（启动车机服务器）。" : "") }
             }
         }
 
@@ -301,40 +302,40 @@ Item {
             width: parent.width; spacing: [16, 12, 12, 10][more]
             Item {
                 width: parent.width; height: 60
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "Settings"; color: plane.ink; font.pixelSize: 38 }
-                Press { visible: plane.stage === 6 && plane.videoBad === 0; anchors.right: parent.right; width: 330; height: 60; strong: true; label: plane.carlife ? "Open CarLife" : "Open Android Auto"; onHit: plane.openPhone() }
-                Press { objectName: "advancedOpen"; anchors.right: parent.right; anchors.rightMargin: plane.stage === 6 && plane.videoBad === 0 ? 342 : 0; width: 160; height: 60; label: "Advanced"; onHit: plane.advanced = true }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "设置"; color: plane.ink; font.pixelSize: 38 }
+                Press { visible: plane.stage === 6 && plane.videoBad === 0; anchors.right: parent.right; width: 330; height: 60; strong: true; label: plane.carlife ? "打开 CarLife" : "打开 Android Auto"; onHit: plane.openPhone() }
+                Press { objectName: "advancedOpen"; anchors.right: parent.right; anchors.rightMargin: plane.stage === 6 && plane.videoBad === 0 ? 342 : 0; width: 160; height: 60; label: "高级"; onHit: plane.advanced = true }
             }
             Card {                                 // how Android Auto looks
                 width: parent.width; height: looks.height + 8
                 Column {
                     id: looks
                     y: 4; width: parent.width
-                    Choice { width: parent.width; height: rows.lineHeight; name: "Phone link"; values: [0, 1]; texts: ["Android Auto", "CarLife"]; now: plane.carlife; onPicked: plane.command(27, value) }
-                    Choice { width: parent.width; height: rows.lineHeight; name: "Theme"; values: [0, 1, 2]; texts: ["Auto", "Light", "Dark"]; now: plane.night0; onPicked: plane.command(6, value) }
-                    Choice { width: parent.width; height: rows.lineHeight; name: "Size"; values: [80, 100, 125, 0]; texts: ["Small", "Normal", "Large", plane.dpi > 0 ? plane.dpi + " dpi" : "DPI"]; now: plane.dpi > 0 ? 0 : plane.size; onPicked: plane.pickSize(value) }
-                    Choice { width: parent.width; height: rows.lineHeight; name: "Resolution"; values: plane.oldUnit ? [480, 720, 1080] : [480, 720, 1080, 1280]; texts: ["480p", "720p", "1080p", "Portrait"]; now: plane.resolution; onPicked: { if (value !== now) { plane.command(3, value); plane.askAnew(); } } }
+                    Choice { width: parent.width; height: rows.lineHeight; name: "手机互联"; values: [0, 1]; texts: ["Android Auto", "CarLife"]; now: plane.carlife; onPicked: plane.command(27, value) }
+                    Choice { width: parent.width; height: rows.lineHeight; name: "主题"; values: [0, 1, 2]; texts: ["自动", "浅色", "深色"]; now: plane.night0; onPicked: plane.command(6, value) }
+                    Choice { width: parent.width; height: rows.lineHeight; name: "大小"; values: [80, 100, 125, 0]; texts: ["小", "正常", "大", plane.dpi > 0 ? plane.dpi + " dpi" : "DPI"]; now: plane.dpi > 0 ? 0 : plane.size; onPicked: plane.pickSize(value) }
+                    Choice { width: parent.width; height: rows.lineHeight; name: "分辨率"; values: plane.oldUnit ? [480, 720, 1080] : [480, 720, 1080, 1280]; texts: ["480p", "720p", "1080p", "竖屏"]; now: plane.resolution; onPicked: { if (value !== now) { plane.command(3, value); plane.askAnew(); } } }
                     Choice { width: parent.width; height: rows.lineHeight; name: "FPS"; values: [30, 60]; texts: ["30", "60"]; now: plane.fps; onPicked: { if (value !== now) { plane.command(4, value); plane.askAnew(); } } }
                 }
             }
-            Flip { objectName: "maps"; width: parent.width; height: rows.cardHeight; name: "Maps on the driver display"; now: plane.display > 0 && plane.map > 0 ? 1 : 0; onPicked: plane.pickMaps(value)
-                   hint: plane.smallDisplay ? "Only the turns: a map needs the 12.3-inch display" : now && plane.mapHeld ? "Stopped after a restart. Turn off and on to retry."
-                       : now && plane.mapView >= 0 && plane.mapView !== 2 ? "No map there? Set its application to Map in the car" : "Set the driver display application to Map" }
-            Slide { objectName: "transparency"; visible: rows.carded; width: parent.width; height: rows.cardHeight; name: "Transparency"; hint: "Turn card on the map"; now: plane.transparency; onPicked: plane.command(16, value) }
-            Flip { objectName: "song"; visible: rows.carded; width: parent.width; height: rows.cardHeight; name: "Music"; hint: "The song, below the map"; now: plane.mapSong; onPicked: { plane.command(26, value); plane.askAnew(); } }      // the phone has to draw its map higher
+            Flip { objectName: "maps"; width: parent.width; height: rows.cardHeight; name: "仪表盘地图"; now: plane.display > 0 && plane.map > 0 ? 1 : 0; onPicked: plane.pickMaps(value)
+                   hint: plane.smallDisplay ? "只有转向提示：地图需要 12.3 英寸的屏幕" : now && plane.mapHeld ? "重启后停用了。关掉再打开重试。"
+                       : now && plane.mapView >= 0 && plane.mapView !== 2 ? "那里没有地图？在车里把它的应用设为 Map" : "把仪表盘的应用设为 Map" }
+            Slide { objectName: "transparency"; visible: rows.carded; width: parent.width; height: rows.cardHeight; name: "透明度"; hint: "地图上的转向卡片"; now: plane.transparency; onPicked: plane.command(16, value) }
+            Flip { objectName: "song"; visible: rows.carded; width: parent.width; height: rows.cardHeight; name: "音乐"; hint: "歌曲显示在地图下方"; now: plane.mapSong; onPicked: { plane.command(26, value); plane.askAnew(); } }      // the phone has to draw its map higher
             Row {
                 width: parent.width; spacing: rows.spacing
-                Flip { objectName: "wifi"; visible: !plane.wireless; width: (parent.width - parent.spacing) / 2; height: rows.cardHeight; name: "Wi-Fi"; hint: "Cable only"; now: plane.wireless; onPicked: plane.command(8, value) }      // as the microphone below
-                Flip { objectName: "fullScreen"; width: plane.wireless ? parent.width : (parent.width - parent.spacing) / 2; height: rows.cardHeight; name: "Full screen"; hint: "At start"; now: plane.fullScreen; onPicked: plane.command(14, value) }
+                Flip { objectName: "wifi"; visible: !plane.wireless; width: (parent.width - parent.spacing) / 2; height: rows.cardHeight; name: "Wi-Fi"; hint: "仅有线"; now: plane.wireless; onPicked: plane.command(8, value) }      // as the microphone below
+                Flip { objectName: "fullScreen"; width: plane.wireless ? parent.width : (parent.width - parent.spacing) / 2; height: rows.cardHeight; name: "全屏"; hint: "启动时进入全屏"; now: plane.fullScreen; onPicked: plane.command(14, value) }
             }
-            Flip { objectName: "microphone"; visible: !plane.mic; width: parent.width; height: rows.cardHeight; name: "Microphone"; now: plane.mic; onPicked: plane.command(7, value) }      // only for who had it off: else there is no way back
+            Flip { objectName: "microphone"; visible: !plane.mic; width: parent.width; height: rows.cardHeight; name: "麦克风"; now: plane.mic; onPicked: plane.command(7, value) }      // only for who had it off: else there is no way back
         }
 
         // -- the last lines of the log --
         Item {
             visible: plane.leaf === 2
             anchors.fill: parent
-            Text { id: logs; text: "Log"; color: plane.ink; font.pixelSize: 38 }
+            Text { id: logs; text: "日志"; color: plane.ink; font.pixelSize: 38 }
             Text { anchors { right: parent.right; baseline: logs.baseline }
                    text: "Android Auto+ " + plane.version; color: plane.soft; font.pixelSize: 22 }
             Card {
@@ -359,7 +360,7 @@ Item {
                     width: plane.safeWidth / 3; height: 100
                     Rectangle { x: (parent.width - width) / 2; y: 9; width: 116; height: 52; radius: 26; color: plane.leaf === index ? plane.chosen : page.touched === index ? plane.raised : "transparent" }
                     Image { x: (parent.width - width) / 2; y: 15; width: 40; height: 40; smooth: true; source: "icons/" + modelData + ".png" }
-                    Text { y: 65; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: ["Home", "Settings", "Log"][index]; font.pixelSize: 20; font.bold: plane.leaf === index; color: plane.leaf === index ? plane.ink : plane.soft }
+                    Text { y: 65; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: ["主页", "设置", "日志"][index]; font.pixelSize: 20; font.bold: plane.leaf === index; color: plane.leaf === index ? plane.ink : plane.soft }
                     MouseArea { anchors.fill: parent; onPressed: page.touched = index; onReleased: page.touched = -1; onCanceled: page.touched = -1; onClicked: { plane.leaf = index; if (index === 0 && plane.stage !== 6 && plane.pages) plane.command(13, 0); } }
                 }
             }
@@ -379,11 +380,11 @@ Item {
             Column {
                 id: words
                 x: 28; y: 28; width: parent.width - 56; spacing: 24
-                Text { width: parent.width; color: plane.ink; font.pixelSize: 34; text: plane.asking === 1 ? "Size in dpi" : plane.asking === 3 ? "This head unit lacks power" : "Reconnect the phone?" }
+                Text { width: parent.width; color: plane.ink; font.pixelSize: 34; text: plane.asking === 1 ? "画面大小（dpi）" : plane.asking === 3 ? "这台车机性能不足" : "重新连接手机？" }
                 Text { width: parent.width; wrapMode: Text.WordWrap; color: plane.soft; font.pixelSize: 25
-                       text: plane.asking === 1 ? "Higher is larger. Normal is " + plane.dpiNormal + "."
-                           : plane.asking === 3 ? "Don't expect good performance with maps on the driver display."
-                           : "The change shows after that. Music stops for a few seconds." }
+                       text: plane.asking === 1 ? "数值越大，画面越大。正常为 " + plane.dpiNormal + "。"
+                           : plane.asking === 3 ? "仪表盘开着地图时，性能不会太好。"
+                           : "重新连接之后生效。音乐会停几秒钟。" }
                 Row {
                     visible: plane.asking === 1; spacing: 12
                     Press { width: 104; label: "-10"; onHit: plane.step(-10) }
@@ -394,8 +395,8 @@ Item {
                 }
                 Row {
                     spacing: 16
-                    Press { width: 294; label: plane.asking === 2 ? "Later" : "Cancel"; onHit: plane.asking = 0 }
-                    Press { width: 294; strong: true; label: plane.asking === 1 ? "Use this size" : plane.asking === 3 ? "Turn on anyway" : "Reconnect"
+                    Press { width: 294; label: plane.asking === 2 ? "稍后" : "取消"; onHit: plane.asking = 0 }
+                    Press { width: 294; strong: true; label: plane.asking === 1 ? "用这个大小" : plane.asking === 3 ? "仍然打开" : "重新连接"
                             onHit: { if (plane.asking === 1) plane.pickDpi(); else if (plane.asking === 3) plane.mapsOn(); else plane.connectAnew(); } }
                 }
             }
@@ -413,37 +414,37 @@ Item {
             x: 24; y: 20; width: parent.width - 48; spacing: 16
             Item {
                 width: parent.width; height: 60
-                Press { width: 120; height: 60; label: "Back"; onHit: plane.advanced = false }
-                Text { anchors { left: parent.left; leftMargin: 140; verticalCenter: parent.verticalCenter } text: "Advanced"; color: plane.ink; font.pixelSize: 38 }
+                Press { width: 120; height: 60; label: "返回"; onHit: plane.advanced = false }
+                Text { anchors { left: parent.left; leftMargin: 140; verticalCenter: parent.verticalCenter } text: "高级"; color: plane.ink; font.pixelSize: 38 }
             }
-            Step { objectName: "picturesAhead"; width: parent.width; height: 100; name: "Frames ahead (cable)"; hint: "Fewer: quicker to the touch. More: smoother."; now: plane.picturesAhead; lo: 1; hi: 12; onPicked: plane.command(17, value) }
-            Slide { objectName: "voiceVolume"; width: parent.width; height: 100; name: "Voice volume"; hint: "Directions, assistant"; now: plane.voiceVolume; lo: 50; hi: 300; by: 5; onPicked: plane.command(23, value) }
+            Step { objectName: "picturesAhead"; width: parent.width; height: 100; name: "提前发送的帧数（有线）"; hint: "少：触控更跟手。多：画面更流畅。"; now: plane.picturesAhead; lo: 1; hi: 12; onPicked: plane.command(17, value) }
+            Slide { objectName: "voiceVolume"; width: parent.width; height: 100; name: "语音音量"; hint: "导航提示、语音助手"; now: plane.voiceVolume; lo: 50; hi: 300; by: 5; onPicked: plane.command(23, value) }
             Card {
                 objectName: "voiceSource"; visible: plane.oldUnit30 === 0
                 width: parent.width; height: 88
-                Choice { width: parent.width; height: 88; name: "Voice channel"; values: [0, 1]; texts: ["With music", "Car's own"]; now: plane.voiceSource; onPicked: plane.command(22, value) }
+                Choice { width: parent.width; height: 88; name: "语音声道"; values: [0, 1]; texts: ["随音乐", "车机独立"]; now: plane.voiceSource; onPicked: plane.command(22, value) }
             }
             Card {
                 objectName: "turnCard"; width: parent.width; height: 88
-                Choice { width: parent.width; height: 88; name: "Turn by turn"; values: [0, 1]; texts: ["Ours", "App's"]; now: plane.turnCard; onPicked: plane.command(25, value) }
+                Choice { width: parent.width; height: 88; name: "转向指引"; values: [0, 1]; texts: ["本应用", "手机应用"]; now: plane.turnCard; onPicked: plane.command(25, value) }
             }
             Card {
                 objectName: "turnPictures"; width: parent.width; height: 88
-                Choice { width: parent.width; height: 88; name: "Roundabouts"; values: [0, 1]; texts: ["Drawn here", "App's picture"]; now: plane.turnPictures; onPicked: plane.command(24, value) }
+                Choice { width: parent.width; height: 88; name: "环岛"; values: [0, 1]; texts: ["本地绘制", "应用图片"]; now: plane.turnPictures; onPicked: plane.command(24, value) }
             }
             Card {                                 // the live map: as the car has it, all of what the unit sends, or a picture of one's own size
                 objectName: "liveMap"
                 width: parent.width; height: plane.mapArea === 3 ? 176 : 88
-                Choice { width: parent.width; height: 88; name: "Live map"; values: [0, 2, 3]; texts: ["Standard", "Full", "Custom"]; now: plane.mapArea === 1 ? 0 : plane.mapArea; onPicked: plane.command(18, value) }
+                Choice { width: parent.width; height: 88; name: "实时地图"; values: [0, 2, 3]; texts: ["标准", "全部", "自定义"]; now: plane.mapArea === 1 ? 0 : plane.mapArea; onPicked: plane.command(18, value) }
                 Item {
                     visible: plane.mapArea === 3
                     y: 88; width: parent.width; height: 88
-                    Text { x: 24; height: 64; verticalAlignment: Text.AlignVCenter; text: "Resolution"; color: plane.ink; font.pixelSize: 27 }
+                    Text { x: 24; height: 64; verticalAlignment: Text.AlignVCenter; text: "分辨率"; color: plane.ink; font.pixelSize: 27 }
                     Rectangle {
                         objectName: "mapSize"
                         anchors.right: parent.right; anchors.rightMargin: 16
                         width: 480; height: 64; radius: 32; color: plane.back
-                        Text { anchors.centerIn: parent; text: plane.mapWidth > 0 && plane.mapHeight > 0 ? plane.mapWidth + " \u00d7 " + plane.mapHeight : "Tap to enter"; color: plane.mapWidth > 0 && plane.mapHeight > 0 ? plane.ink : plane.soft; font.pixelSize: 26 }
+                        Text { anchors.centerIn: parent; text: plane.mapWidth > 0 && plane.mapHeight > 0 ? plane.mapWidth + " \u00d7 " + plane.mapHeight : "点按输入"; color: plane.mapWidth > 0 && plane.mapHeight > 0 ? plane.ink : plane.soft; font.pixelSize: 26 }
                         MouseArea { anchors.fill: parent; onClicked: sizeKeys.open(plane.mapWidth, plane.mapHeight) }
                     }
                 }

@@ -46,7 +46,7 @@ void session_ui(ui_state *u)
 void ui_far(char *to, int cap, const ui_state *u)
 {
   char e[16] = "";
-  if (u->exit > 0) fmt(e, sizeof e, u->distance[0] ? ", exit %d" : "Exit %d", u->exit);
+  if (u->exit > 0) fmt(e, sizeof e, u->distance[0] ? "，出口 %d" : "出口 %d", u->exit);
   fmt(to, cap, "%s%s", u->distance, e);
 }
 
@@ -87,19 +87,19 @@ int session_silent(void) { return silent; }
 
 static void show_stage(int stage, const char *why)
 {
-  static const char *const heads[] = { "", "Greeting the phone", "Securing the connection", "Waiting for the phone's consent", "Telling the phone about this screen", "Opening the channels", "Android Auto" };
+  static const char *const heads[] = { "", "正在问候手机", "正在加密连接", "等待手机确认", "正在告诉手机屏幕的情况", "正在打开通道", "Android Auto" };
   char d[260];
-  if (stage >= AA_VERSION && stage <= AA_RUNNING) { ui_link(1, heads[stage], stage == AA_VERSION ? "Look at the phone: it may ask for permission." : ""); goto out; }
-  if (stage == AA_ENDED) { ui_link(1, "Disconnected", why); goto out; }
+  if (stage >= AA_VERSION && stage <= AA_RUNNING) { ui_link(1, heads[stage], stage == AA_VERSION ? "请看一下手机：它可能会要求授权。" : ""); goto out; }
+  if (stage == AA_ENDED) { ui_link(1, "已断开", why); goto out; }
   if (stage != AA_FAILED) goto out;
-  if (has(why, "alert 4") || has(why, "authenti") || has(why, "certificate"))
-    fmt(d, sizeof d, "The phone did not accept the %s. The log has its answer.", session_built_in() ? "app's own certificate" : "certificate from your USB stick");
-  else if (by_air && has(why, "no answer to our greeting")) {   /* its server is still busy with a visitor that has gone */
+  if (has(why, "证书") || has(why, "警报 4"))
+    fmt(d, sizeof d, "手机不接受%s。日志里有它的答复。", session_built_in() ? "应用自带的证书" : "你 U 盘里的证书");
+  else if (by_air && has(why, "问候没有应答")) {   /* its server is still busy with a visitor that has gone */
     silent = 1;
-    fmt(d, sizeof d, "The phone does not answer. In its Android Auto settings, menu: Stop head unit server, then Start head unit server. Then press Try again.");
+    fmt(d, sizeof d, "手机没有应答。在手机的 Android Auto 设置里，菜单：Stop head unit server（停止车机服务器），再 Start head unit server（启动车机服务器）。然后按“重试”。");
   }
   else fmt(d, sizeof d, "%s", why);
-  ui_link(1, "It did not work", d);
+  ui_link(1, "连接未成功", d);
 out:
   if (stage == AA_VERSION) dim_cover(0, 0);            /* the last song belongs to the last session */
   lock_in(&ui_lk);

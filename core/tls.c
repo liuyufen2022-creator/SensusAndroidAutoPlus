@@ -196,16 +196,16 @@ int tls_encrypt(tls *t, const u8 *p, u32 n, u8 *out, u32 cap)
 const char *tls_error(tls *t, char *out, int cap)
 {
   static const struct { int code; const char *text; } alerts[] = {
-    { 40, "handshake failure" }, { 41, "no certificate" }, { 42, "bad certificate: the phone does not accept ours" }, { 43, "unsupported certificate" },
-    { 44, "certificate revoked" }, { 45, "certificate expired: is the car's date right?" }, { 46, "certificate unknown: the phone does not accept ours" },
-    { 47, "illegal parameter" }, { 48, "unknown authority: the phone does not trust who signed our certificate" }, { 49, "access denied" },
-    { 50, "decode error" }, { 51, "decrypt error" }, { 70, "protocol version" }, { 71, "insufficient security" }, { 80, "internal error" }, { 90, "cancelled by the user" } };
+    { 40, "握手失败" }, { 41, "没有证书" }, { 42, "证书有问题：手机不接受我们的证书" }, { 43, "证书类型不受支持" },
+    { 44, "证书已吊销" }, { 45, "证书已过期：车机的日期对不对？" }, { 46, "证书不受识别：手机不接受我们的证书" },
+    { 47, "参数有误" }, { 48, "签发者不受信任：手机不信任给我们的证书签名的机构" }, { 49, "访问被拒" },
+    { 50, "解码错误" }, { 51, "解密错误" }, { 70, "协议版本" }, { 71, "安全性不足" }, { 80, "内部错误" }, { 90, "用户取消" } };
   int e = br_ssl_engine_last_error(&t->cc.eng);
   if (e >= BR_ERR_RECV_FATAL_ALERT && e < BR_ERR_SEND_FATAL_ALERT) {
     const char *w = "";
     for (unsigned i = 0; i < sizeof alerts / sizeof *alerts; i++) if (alerts[i].code == e - BR_ERR_RECV_FATAL_ALERT) w = alerts[i].text;
-    fmt(out, cap, "the phone ended TLS with alert %d (%s)", e - BR_ERR_RECV_FATAL_ALERT, w);
-  } else if (e >= BR_ERR_SEND_FATAL_ALERT) fmt(out, cap, "we ended TLS with alert %d", e - BR_ERR_SEND_FATAL_ALERT);
+    fmt(out, cap, "手机用 TLS 警报 %d 结束了连接（%s）", e - BR_ERR_RECV_FATAL_ALERT, w);
+  } else if (e >= BR_ERR_SEND_FATAL_ALERT) fmt(out, cap, "我们用 TLS 警报 %d 结束了连接", e - BR_ERR_SEND_FATAL_ALERT);
   else if (e) fmt(out, cap, "TLS error %d on our side", e);
   else fmt(out, cap, "TLS was closed%s", tls_ready(t) ? "" : " by the phone");
   return out;

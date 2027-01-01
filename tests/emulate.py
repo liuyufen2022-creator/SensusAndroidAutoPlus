@@ -972,7 +972,7 @@ def hmi_call(who, *words):
 
 def the_log():
     d = os.path.join(DATA, "logs")
-    return "".join(open(os.path.join(d, f), encoding="latin-1", newline="").read() for f in sorted(os.listdir(d)) if f.endswith(".log"))
+    return "".join(open(os.path.join(d, f), encoding="utf-8", errors="replace", newline="").read() for f in sorted(os.listdir(d)) if f.endswith(".log"))
 
 
 TIMER_EVENT, SCRATCH, every, all_threads, fails = 6, alloc(256), [], [], []
@@ -1025,14 +1025,14 @@ def story_1():
     check("it asks for full screen by itself, once", len(full_asked) == 1)
     place(4); advance(500)
     check("the built-in certificate is ready at once, with no stick", props["identity"] == 1, props.get("identity"))
-    check("it asks for a phone", props["head"] == "Connect your phone", props.get("head"))
+    check("it asks for a phone", props["head"] == "连接你的手机", props.get("head"))
     check("with none there, the log lists what the unit has", "the unit's 3 devices: AOA1: DSK1: WAV1:" in the_log())
     # a stick may still bring your own certificate, which takes over from the built-in one
     check("nothing is put on a stick that has nothing for us", not os.listdir(os.path.join(UNIT, "UH1")), os.listdir(os.path.join(UNIT, "UH1"))); shutil.rmtree(os.path.join(UNIT, "UH1")); advance(6000)
     d = os.path.join(UNIT, "UH1", "AAProdigy"); os.makedirs(d)
     for a, b in (("unit-zone.pem", "headunit.crt"), ("unit.key", "headunit.key")): shutil.copy(os.path.join(CERTS, a), os.path.join(d, b))
     check("a stick's own certificate is taken over", until(lambda: os.path.exists(os.path.join(DATA, "user-key.pem")), 12000) and props["identity"] == 1, props["identity"]); advance(1500)
-    check("it still asks for a phone", props["head"] == "Connect your phone", props.get("head"))
+    check("it still asks for a phone", props["head"] == "连接你的手机", props.get("head"))
     p = new_phone(); plug(p)
     check("the phone is registered as the driver wants it, and reset", until(lambda: Usb.connected) and Usb.resets == 1 and struct.unpack("<IHHHH", Usb.registered[:12]) == (0x100, 0x11, 0x04E8, 0, 0x409)
           and Usb.registered[0x20C:].decode("utf-16le").rstrip("\0") == "R58M12345", (Usb.resets, Usb.registered))
@@ -1129,7 +1129,7 @@ def story_1():
     p.message(1, 0x8007, pb((1, 0), (2, 2), (3, 1))); advance(400); check("the phone's way out leads to the page", props["projecting"] == 0 and p.last(1, 0x8008)[0] == (1, 2))
     emit("command(int,int)", 2, 0); advance(300); check("and the button back", p.last(1, 0x8008)[0] == (1, 1))
     every.clear(); unplug(); advance(3000)
-    check("unplugged: it says so and waits", props["connected"] == 0 and props["head"] == "Connect your phone", (props["connected"], props["head"]))
+    check("unplugged: it says so and waits", props["connected"] == 0 and props["head"] == "连接你的手机", (props["connected"], props["head"]))
     check("the decoder is given back: %s" % (Decoder.log[-1],), Decoder.log[-1] == ("freed", 1, 0))
     p = new_phone(); plug(p); check("the next time as well", session(p))
     advance(6000)
@@ -1149,7 +1149,7 @@ def story_2():
     p = Phone(os.path.join(CERTS, "phone.pem"), os.path.join(CERTS, "phone.key"), trusts=os.path.join(CERTS, "authority.pem"))
     globals()["new_phone"] = lambda: Phone(os.path.join(CERTS, "phone.pem"), os.path.join(CERTS, "phone.key"), trusts=os.path.join(CERTS, "authority.pem"))
     plug(p); until(lambda: props.get("stage") == 8, 30000)
-    check("a phone that does not trust us: said on the screen", props["stage"] == 8 and "did not accept" in props["detail"], props.get("detail"))
+    check("a phone that does not trust us: said on the screen", props["stage"] == 8 and "不接受" in props["detail"], props.get("detail"))
     advance(12000); check("tried once more by itself, then not again", Usb.accessory_resets == 1 and "waiting for the button" in the_log(), Usb.accessory_resets)
     emit("command(int,int)", 1, 0); advance(8000); check("the button tries again", Usb.accessory_resets >= 2, Usb.accessory_resets)
     unplug(); advance(1500)
@@ -1157,8 +1157,8 @@ def story_2():
     Usb.stock = True; p = new_phone(); p.silent = True; n = Usb.resets; plug(p); advance(2500)
     check("with the car's own app running, it gets the first go", Usb.resets == n)
     until(lambda: props["stage"] == 1); until(lambda: props["stage"] == 8, 40000)
-    check("a phone that does not answer: said, and not blamed on the other app, which was kept out", "no answer" in props["detail"] and not Usb.stock_on, props["detail"]); Usb.stock = False
-    Usb.deaf = True; advance(60000); check("a phone that takes nothing does not hang it", "takes no data" in the_log() or props["stage"] in (1, 8), props["stage"])
+    check("a phone that does not answer: said, and not blamed on the other app, which was kept out", "没有应答" in props["detail"] and not Usb.stock_on, props["detail"]); Usb.stock = False
+    Usb.deaf = True; advance(60000); check("a phone that takes nothing does not hang it", "不收数据" in the_log() or props["stage"] in (1, 8), props["stage"])
 
 
 def story_3():
@@ -1166,7 +1166,7 @@ def story_3():
     os.makedirs(DATA, exist_ok=True); open(os.path.join(DATA, "settings.txt"), "w", newline="").write("decoder_30 = 1\r\n")
     missing.update({"libomxr_core.dll", "QtVictoriaIF.dll", "AppSettingLib.dll", "toolhelp.dll", "memcpy", "CeSetThreadPriority", "waveInOpen"})
     start(); place(4); advance(2500)
-    check("it stays up without the unit's libraries", props["head"] == "Connect your phone")
+    check("it stays up without the unit's libraries", props["head"] == "连接你的手机")
     Usb.phone, Usb.there, Usb.connected, p = new_phone(), True, True, None; Usb.ident = (0x04E8, 0x6860, "R58M12345"); Usb.known = [known_phone()]
     p = Usb.phone
     check("a phone that the car has switched over is taken as it is, sound refused", session(p))
@@ -1254,7 +1254,7 @@ def story_6():
 def story_7():
     """no cable at all: the phone's hotspot and its head unit server"""
     start(); place(4); advance(5000)
-    check("no network: it asks for cable or hotspot", "hotspot" in props["detail"], props["detail"])
+    check("no network: it asks for cable or hotspot", "热点" in props["detail"], props["detail"])
     Air.gateway = "192.168.43.1"; advance(6000)
     check("the phone is there but its server is off: said, with what to do", "Start head unit server" in props["detail"] and Air.rule and not Air.urls, props["detail"])
     Air.server = True; ok = until(lambda: Air.open, 8000)
@@ -1264,7 +1264,7 @@ def story_7():
     for i in range(1, 60): video(p, i, 60000); advance(33)
     advance(1000); check("large pictures keep coming: %s acknowledged" % p.acks[1], p.acks[1] == 61)
     emit("finger(int,int,int,int)", 0, 1, 5000, 5000); emit("finger(int,int,int,int)", 1, 1, 5000, 5000); advance(100); check("touch", len(p.touches) == 2, p.touches)
-    Air.open = False; advance(300); check("out of reach: said, until the next try", props["stage"] == 7 and props["head"] == "Disconnected", (props["stage"], props["head"]))
+    Air.open = False; advance(300); check("out of reach: said, until the next try", props["stage"] == 7 and props["head"] == "已断开", (props["stage"], props["head"]))
     ok = until(lambda: Air.open and Air.phone is not p, 8000); p = Air.phone; check("and connected again by itself", ok and session(p))
     p.message(0, 15, pb((1, 1))); advance(600); Air.open = False; n = Air.tried; advance(15000)
     check("ended on the phone: it is left in peace", Air.tried == n and props["stage"] == 7, (Air.tried, n))
@@ -1334,7 +1334,7 @@ def story_10():
     for i in range(30): video(p, i); advance(33)
     advance(500); check("pictures come", p.acks[1] >= 30, p.acks)
     advance(15000); check("the car's app does not cut it off later", Usb.connected and props["stage"] == 6 and Usb.phone is p, (Usb.connected, props["stage"]))
-    unplug(); advance(4000); check("taken out: said", props["head"] == "Connect your phone", props["head"])
+    unplug(); advance(4000); check("taken out: said", props["head"] == "连接你的手机", props["head"])
     # quiet for longer than ten seconds
     p = new_phone(); p.silent = True; plug(p); ok = until(lambda: Usb.connected and props["stage"] == 1, 15000); advance(14000)
     check("a phone that says nothing for 14 s is waited for", ok and props["stage"] == 1 and Usb.connected and "read failed" not in the_log(), (props["stage"], props["detail"]))
@@ -1574,8 +1574,8 @@ def story_15():
     n, was = len(Dim.asked), last(); advance(9000); check("the last one goes twice, as the car drops some, and then no more", len(Dim.asked) == n + 1 and last() == was, len(Dim.asked) - n)
     p.message(9, 0x8004, pb((1, "High Street"), (2, 2), (3, 4))); advance(900); check("another turn does not wait, and how far it was to the last one is gone", last()[0][:2] == ["Right", "High Street"] and Dim.shown[-1][3] == turn_file(3), last())
     p.message(9, 0x8005, pb((1, 800))); advance(900); check("how far it is to this one does not wait either", last()[0][0] == "Right, 800 m", last())
-    p.message(9, 0x8004, pb((1, "Ring Road"), (2, 1), (3, 11), (5, 2), (6, 90))); p.message(9, 0x8005, pb((1, 60))); advance(1500); check("a roundabout, with its exit", last()[0][:2] == ["Roundabout, exit 2, 60 m", "Ring Road"] and props["distance"] == "60 m, exit 2", (last(), props["distance"]))
-    p.message(9, 0x8004, pb((1, "Ring Road"), (2, 1), (3, 11), (5, 3), (6, 180))); advance(1500); check("the next one with the same name and sign: another exit, no old distance", last()[0][0] == "Roundabout, exit 3" and props["distance"] == "Exit 3", (last(), props["distance"]))
+    p.message(9, 0x8004, pb((1, "Ring Road"), (2, 1), (3, 11), (5, 2), (6, 90))); p.message(9, 0x8005, pb((1, 60))); advance(1500); check("a roundabout, with its exit", last()[0][:2] == ["环岛，出口 2，60 m", "Ring Road"] and props["distance"] == "60 m，出口 2", (last(), props["distance"]))
+    p.message(9, 0x8004, pb((1, "Ring Road"), (2, 1), (3, 11), (5, 3), (6, 180))); advance(1500); check("the next one with the same name and sign: another exit, no old distance", last()[0][0] == "环岛，出口 3" and props["distance"] == "出口 3", (last(), props["distance"]))
     lit = None
     def ring(kind, *more):                             # the picture the car is given for this roundabout: how much of the arrow is left and right of the ring, and above it
         p.message(9, 0x8006, pb((1, pb((1, pb((1, kind), *more)), (2, pb((1, "Ring Road"))))))); advance(2500)
@@ -1583,10 +1583,10 @@ def story_15():
         im = Image.open(io.BytesIO(Dim.shown[-1][3])).convert("L"); ground = im.getpixel((2, 198)); lit = lambda box: sum(v > ground + 100 for v in im.crop(box).getdata())
         return im.size, lit((44, 46, 68, 78)), lit((132, 46, 156, 78)), lit((84, 6, 116, 30)), lit((70, 32, 130, 92))
     size, left, right, up, mid = ring(32, (2, 5)); check("a roundabout with a number and no angle, as Waze gives it (seen in a car: 5 at the second exit of three): the ring alone, no arrow made up from the number, and no number in the words",
-                                                         size == (200, 200) and not left and not right and not up and mid > 500 and last()[0][0].startswith("Roundabout") and "exit" not in last()[0][0] and "exit" not in props["distance"].lower(), (size, left, right, up, mid, last()[0][0], props["distance"]))
+                                                         size == (200, 200) and not left and not right and not up and mid > 500 and last()[0][0].startswith("环岛") and "出口" not in last()[0][0] and "出口" not in props["distance"], (size, left, right, up, mid, last()[0][0], props["distance"]))
     check("what the phone said is in the log", "a roundabout: the phone says exit 5, angle 0" in the_log())
     size, left, right, up, mid = ring(33, (2, 1), (3, 135)); a135 = (left, right, up); size, left, right, up, mid = ring(33, (2, 1), (3, 90))
-    check("with an angle from the phone the arrow follows that: 135 up and to the left, 90 to the left, and the exit is named", a135[0] < 150 and not a135[1] and left > 100 and not right and not up and last()[0][0].startswith("Roundabout, exit 1"), (a135, left, right, up, last()[0][0]))
+    check("with an angle from the phone the arrow follows that: 135 up and to the left, 90 to the left, and the exit is named", a135[0] < 150 and not a135[1] and left > 100 and not right and not up and last()[0][0].startswith("环岛，出口 1"), (a135, left, right, up, last()[0][0]))
     size, left, right, up, mid = ring(35, (2, 2), (3, 180)); check("straight over: the arrow points up, and all of it is inside the picture", up > 100 and not left and not right and not lit((0, 0, 200, 5)), (left, right, up, lit((0, 0, 200, 5))))
     size, left, right, up, mid = ring(35, (2, 1), (3, 90)); check("driving on the right, the first exit: to the right", right > 100 and not left and not up, (left, right, up))
     p.message(9, 0x8003, pb((1, 2))); advance(900); p.message(9, 0x8003, pb((1, 1)))
@@ -2373,7 +2373,7 @@ def story_144():
     p.message(4, 0x8001, pb((1, 1), (2, 0))); p.message(0, 18, pb((1, 1))); p.message(10, 0x8003, pb((1, "One"), (2, "Band"))); p.message(9, 0x8003, pb((1, 1))); advance(1500)
     step = lambda kind, *more, pic=None: p.message(9, 0x8006, pb((1, pb((1, pb((1, kind), *more)), (2, pb((1, "Ring Road"))), *([(5, pic)] if pic else [])))))
     step(32, (2, 5), pic=own); advance(2500)
-    check("a roundabout that comes with the app's picture: the driver display is given that file as it is", Dim.shown and Dim.shown[-1][3] == own and last()[0][0].startswith("Roundabout") and "exit" not in last()[0][0], (last(), len(Dim.shown[-1][3]) if Dim.shown else None))
+    check("a roundabout that comes with the app's picture: the driver display is given that file as it is", Dim.shown and Dim.shown[-1][3] == own and last()[0][0].startswith("环岛") and "出口" not in last()[0][0], (last(), len(Dim.shown[-1][3]) if Dim.shown else None))
     check("the picture is in the log, to be looked at", "the navigation app's own picture of the turn: %d bytes" % len(own) in the_log() and "[dim] png 89504e47" in the_log())
     step(32, (2, 5)); advance(2500); check("the next one comes without: the ring drawn here, not the picture before", Dim.shown[-1][3] != own and Dim.shown[-1][3][:2] == b"BM", Dim.shown[-1][3][:8])
     step(7, pic=own); advance(2500); check("another turn keeps our arrow, with or without a picture", Dim.shown[-1][3] != own, len(Dim.shown[-1][3]))

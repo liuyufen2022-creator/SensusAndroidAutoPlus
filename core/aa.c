@@ -401,7 +401,7 @@ static void on_control(aa *s, int ch, int id, const u8 *p, u32 n)
     int major = n >= 2 ? p[0] << 8 | p[1] : -1, minor = n >= 4 ? p[2] << 8 | p[3] : -1, status = n >= 6 ? p[4] << 8 | p[5] : 0;
     say(s, AA_INFO, "[aa] the phone speaks version %d.%d, status %x", major, minor, status);
     if (s->stage != AA_VERSION) return;
-    if (status) { fmt(t, sizeof t, "the phone refuses our version (status %x)", status); set_stage(s, AA_FAILED, t); return; }
+    if (status) { fmt(t, sizeof t, "手机拒绝我们的版本（状态 %x）", status); set_stage(s, AA_FAILED, t); return; }
     if (!s->id.key_type) say(s, AA_ERROR, "[aa] we have no certificate to show");
     set_stage(s, AA_TLS, 0);
     tls_start(&s->tls, &s->id, s->conf.seed, tls_log, s);
@@ -420,7 +420,7 @@ static void on_control(aa *s, int ch, int id, const u8 *p, u32 n)
     return;
   case M_AUTH: {
     int status = (int)pb_get(p, n, 1, 0);
-    if (status) { fmt(t, sizeof t, "the phone refuses us, status %d%s", status, status < 0 ? " (it does not accept our certificate, or not our values)" : ""); set_stage(s, AA_FAILED, t); }
+    if (status) { fmt(t, sizeof t, "手机拒绝了我们，状态 %d%s", status, status < 0 ? "（它不接受我们的证书，或者我们的数值不对）" : ""); set_stage(s, AA_FAILED, t); }
     return;
   }
   case M_DISCOVER:
@@ -454,7 +454,7 @@ static void on_control(aa *s, int ch, int id, const u8 *p, u32 n)
     send_pb(s, CH_CONTROL, M_BYE_ANSWER, &w);
     s->plain_done = 1;                                 /* aa_tick ends it once the answer has left */
     return;
-  case M_BYE_ANSWER: set_stage(s, AA_ENDED, "goodbye said"); return;
+  case M_BYE_ANSWER: set_stage(s, AA_ENDED, "已道别"); return;
   case M_VOICE: s->talking = pb_get(p, n, 1, 0) == 1; if (s->talking && s->voice_try) { say(s, AA_INFO, "[aa] the phone listens, after way %d of asking", s->voice_try); s->voice_try = 0; } say(s, AA_INFO, "[aa] voice session %s", s->talking ? "starts" : "ends"); return;
   case M_AUDIO_ASK: {
     static const char *const what[] = { "?", "all", "for a moment", "for a moment, others softer", "released" };
@@ -465,7 +465,7 @@ static void on_control(aa *s, int ch, int id, const u8 *p, u32 n)
     return;
   }
   case 0xFF: say(s, AA_ERROR, "[aa] the phone did not expect a message of ours"); return;
-  case 0xFFFF: set_stage(s, AA_FAILED, "the phone cannot follow our frames"); return;
+  case 0xFFFF: set_stage(s, AA_FAILED, "手机跟不上我们的帧"); return;
   }
 }
 
@@ -834,7 +834,7 @@ static void collect(void *ctx, const u8 *p, u32 n)
   channel *c = &s->ch[s->cur];
   if (!live(s)) return;
   if (c->total > MESSAGE_MOST || n > MESSAGE_MOST || c->n > MESSAGE_MOST - n) {
-    set_stage(s, AA_FAILED, "a message is too large, or there is no memory for it");
+    set_stage(s, AA_FAILED, "消息太大，或者没有内存放它");
     return;
   }
   if (!n) return;
@@ -843,7 +843,7 @@ static void collect(void *ctx, const u8 *p, u32 n)
     u32 cap = need > c->total ? need : c->total;
     cap = cap < 32768 ? 32768 : cap + cap / 4;
     u8 *b = s->alloc(cap);
-    if (!b) { set_stage(s, AA_FAILED, "a message is too large, or there is no memory for it"); return; }
+    if (!b) { set_stage(s, AA_FAILED, "消息太大，或者没有内存放它"); return; }
     if (c->n) memcpy(b, c->b, c->n);
     if (c->b) s->release(c->b);
     c->b = b; c->cap = cap;
@@ -967,7 +967,7 @@ void aa_drop(aa *s, const char *why) { if (live(s)) set_stage(s, AA_ENDED, why);
 void aa_bye(aa *s)
 {
   if (!live(s)) return;
-  if (!s->tls_on) { set_stage(s, AA_ENDED, "stopped"); return; }
+  if (!s->tls_on) { set_stage(s, AA_ENDED, "已停止"); return; }
   send_int(s, CH_CONTROL, F_CRYPT, M_BYE, 1, 1);
 }
 
@@ -975,11 +975,11 @@ static int key(aa *s, int code, int down, int held);
 void aa_tick(aa *s)
 {
   static const u32 patience[] = { 0, 25000, 15000, 15000, 15000, 20000 };
-  static const char *const late[] = { "", "no answer to our greeting. Another program (the car's own Android Auto) may be talking to the phone, or the phone waits for its user",
-    "the TLS handshake does not go on", "no word after the authentication: a phone that does not accept our certificate goes quiet here", "the phone does not answer", "the phone opens no picture channel" };
+  static const char *const late[] = { "", "问候没有应答。可能有另一个程序（车机自带的 Android Auto）在跟手机说话，或者手机在等它的用户操作",
+    "TLS 握手进行不下去", "认证之后没有下文：不接受我们证书的手机会在这里没声音", "手机没有应答", "手机没有打开画面通道" };
   if (!live(s)) return;
   u32 now = s->host.ms(s->host.ctx);
-  if (s->plain_done && !s->first) { set_stage(s, AA_ENDED, "the phone said goodbye"); return; }
+  if (s->plain_done && !s->first) { set_stage(s, AA_ENDED, "手机说了再见"); return; }
   if (s->stage < AA_RUNNING && now - s->stage_at > patience[s->stage]) { set_stage(s, AA_FAILED, late[s->stage]); return; }
   if (s->stage == AA_VERSION && !s->greeted_again && now - s->stage_at > 10000) {
     s->greeted_again = 1;
@@ -997,7 +997,7 @@ void aa_tick(aa *s)
     else { s->voice_try++; s->voice_at = now; say(s, AA_INFO, "[aa] the phone does not listen yet: key %d, down and up", k); key(s, k, 1, 0); key(s, k, 0, 0); }
   }
   if (s->stage >= AA_CHANNELS && now - s->pinged > 2000) {
-    if (s->ping_open && now - s->heard > (u32)s->conf.silence) { set_stage(s, AA_FAILED, "nothing heard from the phone any more"); return; }
+    if (s->ping_open && now - s->heard > (u32)s->conf.silence) { set_stage(s, AA_FAILED, "再也听不到手机的动静"); return; }
     u8 b[16]; pbw w;
     pb_init(&w, b, sizeof b);
     pb_u64(&w, 1, (u64)now * 1000);
