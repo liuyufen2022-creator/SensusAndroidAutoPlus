@@ -144,9 +144,25 @@ static void take_from(const wchar_t *stick)
   }
 }
 
-static void sticks(void)                               /* read only: nothing of ours is written to a stick */
+/* our view.log onto the root of a stick, so that it can be read on a PC: when a stick is found and once a minute after */
+static void give_log_to(const wchar_t *stick)
+{
+  wchar_t w[340], r[340];
+  DWORD n = 0, put = 0;
+  applog_path(r, 0);
+  wsprintfW(w, L"\\%s\\AAProdigy-view.log", stick);
+  char *b = ihu_read_file(r, &n);
+  if (!b || !n || n > 4u * 1024u * 1024u) { if (b) ihu_free(b); return; }
+  HANDLE h = CreateFileW(w, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+  if (h != INVALID_HANDLE_VALUE) { WriteFile(h, b, n, &put, 0); FlushFileBuffers(h); CloseHandle(h); }
+  else LOGE("[stick] AAProdigy-view.log cannot be written, error %u", GetLastError());
+  ihu_free(b);
+}
+
+static void sticks(void)                               /* reads settings and certificates off a stick; gives our log back to it */
 {
   static int before;
+  static u32 gave;
   wchar_t w[340];
   WIN32_FIND_DATAW s;
   int any = 0;
@@ -157,6 +173,7 @@ static void sticks(void)                               /* read only: nothing of 
       if (!(s.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !ihu_file_exists(w)) continue;
       any = 1;
       if (!before) { LOG("[stick] found: %S", s.cFileName); take_from(s.cFileName); }
+      if (GetTickCount() - gave >= 60000) { gave = GetTickCount(); give_log_to(s.cFileName); }
     } while (FindNextFileW(h, &s));
     FindClose(h);
   }
