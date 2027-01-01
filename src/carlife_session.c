@@ -108,9 +108,16 @@ static void on_video_config(void *ctx, const u8 *annexb, u32 n)
   (void)ctx;
   video_push(annexb, n, GetTickCount(), 1);
 }
+static u32 last_got_ms;                                         /* frame gaps, for judging the link: see cl_link_check */
+static u32 gaps[24];
+static int gap_n;
+
 static void on_video_frame(void *ctx, const u8 *p, u32 n, u32 ts)
 {
   (void)ctx;
+  u32 now = GetTickCount();
+  if (last_got_ms && gap_n < 24) gaps[gap_n++] = now - last_got_ms;
+  last_got_ms = now;
   if (!video_on) return;
   if (!first_frame) {
     first_frame = 1;
@@ -372,6 +379,33 @@ static void reset_state(void)
   cl_in_drop();                                        /* the connections a dialled-in phone left from a round before */
 }
 
+/* A link that cannot carry the picture shows as frame gaps out of all proportion: on a smooth link the gaps sit near
+ * 1000/fps (33 ms at 30); on Bluetooth PAN, or a weak Wi-Fi, they come in bursts of hundreds. Five seconds of a median
+ * gap above 80 ms asks the phone for half the size at 15, twice at most. */
+static u32 link_win;
+static int slow_steps;
+
+static void cl_link_check(void)
+{
+  u32 now = GetTickCount();
+  if (!link_win) { link_win = now; return; }
+  if (now - link_win < 5000) return;
+  link_win = now;
+  int n = gap_n;
+  gap_n = 0;
+  if (n < 8 || slow_steps >= 2 || !core || vw <= 0 || vh <= 0) return;
+  for (int i = 1; i < n; i++) { u32 v = gaps[i]; int j = i; while (j && gaps[j - 1] > v) { gaps[j] = gaps[j - 1]; j--; } gaps[j] = v; }
+  u32 median = gaps[n / 2];
+  if (median < 80) return;
+  int old_long = vw > vh ? vw : vh;
+  int want = old_long / 2; if (want < 360) want = 360;
+  int nw = vw * want / old_long, nh = vh * want / old_long;
+  nw &= ~1; nh &= ~1;
+  slow_steps++;
+  LOG("[cl] the link stutters (frame gaps of %u ms): asking the phone for %dx%d at 15", median, nw, nh);
+  cl_resize(core, nw, nh, 15);
+}
+
 int cl_run(void)
 {
   static int inited;
@@ -408,7 +442,7 @@ int cl_run(void)
   {
     cl_config cfg;
     memset(&cfg, 0, sizeof cfg);
-    cfg.width = w; cfg.height = h; cfg.fps = g_set.fps == 60 ? 60 : 30; cfg.encryption = 1; cfg.nonce_time = nonce;
+    cfg.width = w; cfg.height = h; cfg.fps = g_set.fps >= 15 ? g_set.fps : 15; cfg.encryption = 1; cfg.nonce_time = nonce;
     sound_way(1);
     lock_in(&lk);
     core = cl_new(&host, &cfg, ihu_alloc, ihu_free);
@@ -451,6 +485,7 @@ int cl_run(void)
       int st;
       lock_in(&lk);
       if (core) cl_tick(core);
+      cl_link_check();
       st = core ? cl_stage(core) : CL_FAILED;
       lock_out(&lk);
       if (st == CL_FAILED) {
@@ -555,7 +590,7 @@ int cl_cable_run(void *aoah, int (*still)(void))
   {
     cl_config cfg;
     memset(&cfg, 0, sizeof cfg);
-    cfg.width = w; cfg.height = h; cfg.fps = g_set.fps == 60 ? 60 : 30; cfg.encryption = 1; cfg.nonce_time = nonce;
+    cfg.width = w; cfg.height = h; cfg.fps = g_set.fps >= 15 ? g_set.fps : 15; cfg.encryption = 1; cfg.nonce_time = nonce;
     sound_way(1);
     lock_in(&lk);
     core = cl_new(&host, &cfg, ihu_alloc, ihu_free);
@@ -609,6 +644,7 @@ int cl_cable_run(void *aoah, int (*still)(void))
       int st;
       lock_in(&lk);
       if (core) cl_tick(core);
+      cl_link_check();
       st = core ? cl_stage(core) : CL_FAILED;
       lock_out(&lk);
       if (st == CL_FAILED) { failed = 1; stop = 1; if (fail_why[0]) fmt(end_why, sizeof end_why, "%s", fail_why); break; }

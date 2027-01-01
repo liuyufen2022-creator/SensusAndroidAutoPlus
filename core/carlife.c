@@ -274,6 +274,16 @@ static void send_video_format(carlife *c)
   if (p.w.n > 0) reply(c, M_VIDEO_FMT, p.b, (u32)p.w.n, "encrypt ready + video format", 1);
   c_event(c, CL_EV_STAGE, c->stage, 0, 0);
 }
+/* the picture asked for again, mid-session: 0x18007 once more with a smaller size, for a link (Bluetooth PAN, a weak
+ * Wi-Fi) that cannot carry the one in use; the phone answers with 0x10008 and the session starts the decoder anew */
+void cl_resize(carlife *c, int w, int h, int fps)
+{
+  if (!c || c->stage != CL_RUNNING || w <= 0 || h <= 0) return;
+  c->cfg.width = w; c->cfg.height = h; c->cfg.fps = fps > 0 ? fps : c->cfg.fps;
+  c->video_fmt_sent = 0;
+  send_video_format(c);
+}
+
 static void make_nonce(carlife *c)
 {
   if (c->cfg.nonce_time && c->h.time_text) {

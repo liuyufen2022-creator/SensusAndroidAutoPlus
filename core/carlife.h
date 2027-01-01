@@ -53,6 +53,7 @@ void cl_tick(carlife *c);
 void cl_touch(carlife *c, int kind, int x, int y);               /* kind 0 down, 1 up, 2 move; x, y in video pixels */
 void cl_key(carlife *c, int aa_key);                             /* AA_KEY_*: PLAY_PAUSE, NEXT, PREVIOUS, HOME, BACK */
 void cl_video_again(carlife *c);                                 /* the decoder starts anew: ask for a key picture if it could be pushed */
+void cl_resize(carlife *c, int w, int h, int fps);                /* re-negotiate the picture mid-session: a link that stutters at the current size gets a smaller one */
 void cl_drop(carlife *c, const char *why);                       /* the caller's side of the link has ended */
 int  cl_stage(const carlife *c);
 int  cl_running(const carlife *c);                               /* 1: the handshake is over */
