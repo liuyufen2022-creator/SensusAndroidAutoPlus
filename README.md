@@ -14,7 +14,7 @@ Android Auto+ 可在 Volvo Sensus IHU 3.2 车机上运行，支持 Android Auto 
 > [!IMPORTANT]
 > **本项目与 Volvo 或 Google 均无关联。** 仓库不包含 Volvo 固件。“Android Auto”是 Google 的商标。
 
-## 功能（最新版本 v3.6.3）
+## 功能（最新版本 v3.6.4）
 
 - **Android Auto：** 保持原项目的有线和 Wi-Fi 使用方式。
 - **本版本为合并线（v3.6.4）**：上游 beta 3.8.29 基线（圆环首页、语言系统、无线服务 AAProdigyWireless、HUD、radio.c 等）与本线全部优化（中文界面、CarLife 有线 AOA 路径、设置页溢出修复、慢链路自动降档、fps 支持 15）合为一份；有线等优化已在 3.8.29 基线上重新适配。
@@ -37,7 +37,7 @@ Android Auto+ 可在 Volvo Sensus IHU 3.2 车机上运行，支持 Android Auto 
 
 ## 安装
 
-1. 从[最新版本 v3.6.3](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/tag/v3.6.4)下载 `AndroidAutoPlus_v3.6.3.vbf`（[直接下载](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/download/v3.6.4/AndroidAutoPlus_v3.6.4.vbf)）。
+1. 从[最新版本 v3.6.4](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/tag/v3.6.4)下载 `AndroidAutoPlus_v3.6.4.vbf`（[直接下载](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/download/v3.6.4/AndroidAutoPlus_v3.6.4.vbf)）。
 2. 将 `.vbf` 放在 USB 随身碟的文件夹中，例如 `AAProdigy/`。**不要将 `.vbf` 放在 USB 根目录**：车辆自带的软件更新可能会将它误判为 Gracenote 更新，导致应用图标未安装。
 3. 在车机 Homebrew 中选择 **Repositories → Install from USB**，并按提示安装。
 
@@ -94,7 +94,7 @@ See [the detailed documentation](docs/DETAILS.md) for settings, logs, certificat
 
 ## Installation
 
-1. Download `AndroidAutoPlus_v3.6.3.vbf` from the [latest release](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/tag/v3.6.4) ([direct download](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/download/v3.6.4/AndroidAutoPlus_v3.6.4.vbf)).
+1. Download `AndroidAutoPlus_v3.6.4.vbf` from the [latest release](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/tag/v3.6.4) ([direct download](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/download/v3.6.4/AndroidAutoPlus_v3.6.4.vbf)).
 2. Put the `.vbf` in a folder on a USB stick, for example `AAProdigy/`. **Do not put the `.vbf` in the USB root**: the car's own software updater may mistake it for a Gracenote update, and the app icon will not be installed.
 3. In Homebrew on the head unit, select **Repositories → Install from USB** and follow the prompts.
 

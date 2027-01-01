@@ -23,12 +23,12 @@ def literals(s): return [x.replace('\\"', '"') for x in re.findall(r'"((?:[^"\\]
 
 
 # ---- the texts of the app, as they are in the program ----
-texts = set(re.findall(r'plane\.tr\("([^"]+)"\)', source("qml", "main.qml") + source("qml", "NumberKeys.qml")))
-page = re.sub(r"(?<!:)//.*", "", source("qml", "main.qml") + source("qml", "NumberKeys.qml"))
+texts = set(re.findall(r'plane\.tr\("([^"]+)"\)', source("qml", "main.qml") + source("qml", "NumberKeys.qml") + source("qml", "AddressKeys.qml")))
+page = re.sub(r"(?<!:)//.*", "", source("qml", "main.qml") + source("qml", "NumberKeys.qml") + source("qml", "AddressKeys.qml"))
 for at in re.finditer(r"\b(?:name|hint|label|texts|model|\? \"Width\")(?::|(?= : \"Height))([^;\n]*(?:\n\s*: now[^\n]*)?)", page): texts |= set(literals(at.group(1)))
 texts |= {"Width", "Height", "Next", "Del"}
 # what is the same everywhere, a number, or for who has written that setting by hand
-texts -= {"", "%s", "+", "\\u2212", "-10", "-1", "+1", "+10", "Wi-Fi", "DPI", " dpi", "30", "60", "480p", "720p", "1080p", "Android Auto", "home", "settings", "log", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+texts -= {"", "%s", "+", "\\u2212", "-10", "-1", "+1", "+10", "Wi-Fi", "DPI", " dpi", "30", "60", "480p", "720p", "1080p", "Android Auto", "home", "settings", "log", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F",
           "Waiting for the car to switch it over (take_over = 0).", "refused: the phone is there, but its head unit server is not started"}
 
 # only the build that connects without a cable says these, a test so far: they stay English
