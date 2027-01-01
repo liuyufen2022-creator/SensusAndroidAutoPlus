@@ -52,18 +52,17 @@ static lock wr_lk;
 
 static int cable_write(const void *p, int n)              /* 16 kB at most per WriteFile, as with Android Auto */
 {
-  int at = 0;
+  int at = 0, tries = 0;
   lock_in(&wr_lk);
   while (at < n) {
     DWORD put = 0;
     DWORD chunk = (DWORD)(n - at) < 16384u ? (DWORD)(n - at) : 16384u;
     int ok = WriteFile((HANDLE)cl_aoa, (const u8 *)p + at, chunk, &put, 0);
-    if (!ok || !put) {
-      LOG("[cl] the write on the cable failed, error %u", (unsigned)GetLastError());
-      broken = 1;
-      break;
-    }
-    at += (int)put;
+    if (ok && put) { at += (int)put; tries = 0; continue; }
+    /* the phone's endpoint can be slow to accept: a timeout is not death, try twice more before saying broken */
+    LOG("[cl] the write on the cable failed, error %u", (unsigned)GetLastError());
+    if (++tries > 2) { broken = 1; break; }
+    Sleep(500);
   }
   lock_out(&wr_lk);
   return at;
@@ -525,6 +524,8 @@ static int mux_parse(void)                                /* 0 whole frames take
   }
 }
 
+int cl_silent_on_cable;                                  /* 1: the cable session ended without the phone answering at all */
+
 int cl_cable_run(void *aoah, int (*still)(void))
 {
   static int inited;
@@ -598,6 +599,7 @@ int cl_cable_run(void *aoah, int (*still)(void))
       if (bad > 100) { fmt(end_why, sizeof end_why, "USB 驱动只会报错。"); stop = 1; break; }
       if (!heard && now - quiet > 25000) {
         failed = 1;
+        cl_silent_on_cable = 1;
         fmt(end_why, sizeof end_why, "手机没有在这条数据线上应答 CarLife。确认手机上的 CarLife / CarWith 已打开并选择有线连接；也可拔掉数据线改用 Wi-Fi，或在 settings.txt 里设 carlife_cable = 0。");
         stop = 1; break;
       }

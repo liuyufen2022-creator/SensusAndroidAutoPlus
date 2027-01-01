@@ -521,7 +521,16 @@ static int carlife_cable(void)
     DWORD ms = 100, one = 1, wms = 3000;                    /* the driver's read and write manners, as talk() sets them */
     control(READ_TIMEOUT, &ms, 4, 0, 0, 0); control(READ_RETURN, &one, 4, 0, 0, 0); control(WRITE_TIMEOUT, &wms, 4, 0, 0, 0);
   }
+  cl_silent_on_cable = 0;
   cl_cable_run(aoa, cable);
+  if (cl_silent_on_cable && cable()) {                      /* the phone stayed silent: give the accessory switch one more go */
+    LOG("[usb] the phone was silent on the cable; switching it over again and retrying");
+    Sleep(1500);
+    if (put_into_accessory_mode(&q, "CarLife")) {
+      cl_silent_on_cable = 0;
+      cl_cable_run(aoa, cable);
+    }
+  }
   return 1;
 }
 

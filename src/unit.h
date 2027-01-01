@@ -116,6 +116,7 @@ void cl_in_stop(void);                                /* the unit stops listenin
 
 int  cl_run(void);                                    /* one attempt at a CarLife phone: find, connect, run until it ends */
 int  cl_cable_run(void *aoa, int (*still)(void));     /* the CarLife session over the cable: aoa is the driver's handle, still() says whether the phone is still an accessory; 1 the session ran, -1 it failed */
+extern int cl_silent_on_cable;                          /* 1: the cable session ended without the phone answering at all; carlife_cable retries the switch once then */
 int  cl_active(void);                                 /* a CarLife session is up or being set up */
 int  cl_touch_in(int kind, int id, int x, int y);     /* x, y in 1/10000 of the picture area on the screen; 1: taken */
 int  cl_key_in(int code);                             /* AA_KEY_*; 1: taken */
