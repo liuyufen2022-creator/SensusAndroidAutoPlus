@@ -44,9 +44,16 @@ pics = set(re.findall(r'"icons/([\w-]+\.png)"', text)) | {n + ".png" for n in ("
 check("every picture is there", pics <= set(os.listdir(os.path.join(HERE, "qml", "icons"))), pics - set(os.listdir(os.path.join(HERE, "qml", "icons"))))
 
 app = QGuiApplication([])
-for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/msyh.ttc"):
-    if os.path.exists(f): QFontDatabase.addApplicationFont(f)
-app.setFont(QFont("Microsoft YaHei" if os.path.exists("C:/Windows/Fonts/msyh.ttc") else "Segoe UI"))
+FONTDIRS = ("C:/Windows/Fonts", "/mnt/c/Windows/Fonts")            # the same two fonts on a PC and in WSL
+def fontp(name):
+    for d in FONTDIRS:
+        p = d + "/" + name
+        if os.path.exists(p): return p
+    return None
+MSYH = fontp("msyh.ttc")
+for f in (fontp("segoeui.ttf"), MSYH):
+    if f: QFontDatabase.addApplicationFont(f)
+app.setFont(QFont("Microsoft YaHei" if MSYH else "Segoe UI"))
 view = QQuickView()
 warnings = []
 view.engine().warnings.connect(lambda ws: warnings.extend(w.toString() for w in ws))
