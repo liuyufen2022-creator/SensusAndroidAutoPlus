@@ -110,11 +110,11 @@ static int is_live(void) { return g_set.map == MAP_LIVE && session_map_wide(); }
 static int live(const cluster_picture *p)
 {
   if (!is_live()) { if (drawing) { plane_close(); drawing = 0; } return -1; }
-  int any = lit(p, drawing), was = drawing;
+  int alone = g_set.song_alone && g_set.map_song, any = alone || lit(p, drawing), was = drawing;
   drawing = any && plane_draw(p, cluster_turn());
-  if (was && !any) plane_close();
+  if (was && !drawing) plane_close();                  /* also if it could not be drawn: the last picture does not stay on the display */
   if (drawing) { lock_in(&lk); ready = 0; lock_out(&lk); }      /* the cover stays beside it */
-  return drawing ? 1 : any ? -1 : 0;
+  return drawing ? 1 : any && !alone ? -1 : 0;         /* the map is not wanted as a still either, with the song alone */
 }
 
 void map_end(void)                                     /* the app closes: wipe the display, but do not hang on a driver that does not answer */

@@ -16,8 +16,8 @@ Rectangle {
     function open(w0, h0) { wide = w0 > 0 ? "" + w0 : ""; high = h0 > 0 ? "" + h0 : ""; field = 1; visible = true }
     function press(k) {
         var s = field === 1 ? wide : high
-        if (k === "切换") { field = 3 - field; return }
-        if (k === "删除") s = s.slice(0, -1)
+        if (k === "Next") { field = 3 - field; return }
+        if (k === "Del") s = s.slice(0, -1)
         else if (s.length < 4 && !(s === "" && k === "0")) s += k
         if (field === 1) wide = s; else high = s
     }
@@ -37,14 +37,14 @@ Rectangle {
                         property string now: index === 0 ? kb.wide : kb.high
                         width: (kb.width - 48 - 58) / 2; height: 84; radius: 16; color: plane.card
                         border.width: kb.field === index + 1 ? 3 : 0; border.color: plane.chosen
-                        Text { anchors.centerIn: parent; text: parent.now !== "" ? parent.now : index === 0 ? "宽度" : "高度"; color: parent.now !== "" ? plane.ink : plane.line; font.pixelSize: 34 }
+                        Text { anchors.centerIn: parent; text: parent.now !== "" ? parent.now : plane.tr(index === 0 ? "Width" : "Height"); color: parent.now !== "" ? plane.ink : plane.line; font.pixelSize: 34 }
                         MouseArea { anchors.fill: parent; onClicked: kb.field = index + 1 }
                     }
                 }
             }
         }
         Repeater {
-            model: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["切换", "0", "删除"]]
+            model: [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["Next", "0", "Del"]]
             Row {
                 property variant keys: modelData
                 spacing: 10
@@ -53,7 +53,7 @@ Rectangle {
                     Rectangle {
                         width: (kb.width - 48 - 20) / 3; height: 84; radius: 16; color: plane.card
                         Rectangle { anchors.fill: parent; radius: 16; color: plane.overTonal; opacity: hit.pressed ? 0.14 : 0 }
-                        Text { anchors.centerIn: parent; text: modelData; color: plane.ink; font.pixelSize: modelData.length > 1 ? 26 : 34 }
+                        Text { anchors.centerIn: parent; text: plane.tr(modelData); color: plane.ink; font.pixelSize: modelData.length > 1 ? 26 : 34 }
                         MouseArea { id: hit; anchors.fill: parent; onClicked: kb.press(modelData) }
                     }
                 }
@@ -61,9 +61,9 @@ Rectangle {
         }
         Row {
             spacing: 12
-            Press { width: (kb.width - 48 - 12) / 2; label: "取消"; onHit: kb.visible = false }
-            Press { width: (kb.width - 48 - 12) / 2; label: "保存"; strong: true; opacity: kb.w > 0 && kb.h > 0 ? 1 : 0.4; onHit: if (kb.w > 0 && kb.h > 0) { kb.visible = false; kb.accepted(kb.w, kb.h) } }
+            Press { width: (kb.width - 48 - 12) / 2; label: "Cancel"; onHit: kb.visible = false }
+            Press { width: (kb.width - 48 - 12) / 2; label: "Save"; strong: true; opacity: kb.w > 0 && kb.h > 0 ? 1 : 0.4; onHit: if (kb.w > 0 && kb.h > 0) { kb.visible = false; kb.accepted(kb.w, kb.h) } }
         }
-        Text { text: "每项 200 到 3840"; color: plane.soft; font.pixelSize: 22 }
+        Text { text: plane.tr("200 to 3840 each"); color: plane.soft; font.pixelSize: 22 }
     }
 }

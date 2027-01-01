@@ -1,22 +1,24 @@
-# 这些工作属于谁
+# Whose work this is
 
-Android Auto+（0.1.3 之前叫 AAProdigy）采用 GPL 3.0（`LICENSE`），即它所仿照的 OpenAuto Prodigy 的许可证。
+Android Auto+ (AAProdigy until 0.1.3) is under the GPL 3.0 (`LICENSE`), the licence of OpenAuto Prodigy, which it is made after.
 
-| 部分 | 作者 | 许可证 |
+| Part | By | Licence |
 |---|---|---|
-| 页面的外观与配色（`qml/`）、`core/aa.c` 中消息的顺序与内容 | [OpenAuto Prodigy](https://github.com/mrmees/openauto-prodigy) 与 [open-android-auto](https://github.com/mrmees/open-android-auto)（mrmees）。它的 C++ 与 Qt 6 跑不到这台车机上，所以这里为它用 C 重新写 | GPL 3.0 |
-| 也对照过 | [aasdk](https://github.com/opencardev/aasdk) 与 [openauto](https://github.com/opencardev/openauto)（GPL 3.0）、[Hyundai-Gen15-AA-Mod](https://github.com/kvonloraque/Hyundai-Gen15-AA-Mod)（GPL 3.0）、[open-headunit](https://github.com/andreknieriem/open-headunit) | 没有用它们的代码 |
-| `core/`、`src/`、`tests/`：协议核心和一切与车机打交道的事 | SensusAuto、SensusMirror、RemoteLogger 与 Homebrew（aaayd）；HMI 的顺序遵循 sls13n 的 [sensus-sdk](https://github.com/sls13n/sensus-sdk) | 这里是 GPL 3.0 |
-| 应用的图标（`tools/icon.*`，以及由它做出的 `assets/*.png`（转弯标志除外）、`qml/icons/app.png`） | 仿 Android Auto 的标志，换了颜色、加了个加号。Google 的标志是它的商标；这个应用不是 Google 的 | |
-| `qml/icons/`（`app.png` 除外） | 由 Google 的 [Material Symbols](https://github.com/google/material-design-icons) 描画 | Apache 2.0 |
-| `src/letters.h` | Google 的 [Roboto](https://github.com/googlefonts/roboto-2) Medium 的字模，以及 `qml/icons/` 的标志 | Apache 2.0 |
-| `assets/letters-ja.bin` | [Noto Sans JP](https://github.com/notofonts/noto-cjk) Medium（Adobe 与 Google）的日文字模（假名、Shift JIS 的汉字），由 `tools/make-letters-ja.py` 做成 | SIL Open Font License 1.1，见 `third_party/noto-sans-jp/OFL.txt` |
-| `assets/default-cert.pem`、`assets/default-key.pem` | 复用自 [OpenAuto Prodigy](https://github.com/mrmees/openauto-prodigy) 项目：它公开的车机证书。应用出示它让手机肯连接；用户可以用自己的覆盖 | GPL 3.0，随 OpenAuto Prodigy |
-| `third_party/bearssl/` | [BearSSL](https://bearssl.org)（Thomas Pornin），未改动 | MIT，见 `third_party/bearssl/LICENSE.txt` |
-| `third_party/ffmpeg/` | [FFmpeg](https://ffmpeg.org) 7.1.6（FFmpeg 开发者，见 `third_party/ffmpeg/CREDITS`）：它的 H.264 解码器，文件未改动。把它装进程序的 `ihu/h264/` 是我们写的 | LGPL 2.1 或更高，见 `third_party/ffmpeg/COPYING.LGPLv2.1` |
-| `core/aac_tables.h` | AAC 的码本与频带，取自同一个 FFmpeg 7.1.6 的 `libavcodec/aactab.c`（Oded Shimon、Maxim Gavrilov），换了一种形式。用它们的解码器 `core/aac.c` 是我们写的 | LGPL 2.1 或更高，见 `third_party/ffmpeg/COPYING.LGPLv2.1` |
-| `ihu/openihu/` | [OpenIHU](https://github.com/x119/OpenIHU)（X119） | MIT，见 `ihu/openihu/LICENSE` |
-| `core/carlife.c`、`core/carlife.h`、`core/carlife_key.h`、`src/carlife_session.c`、`tests/carlife_probe.py`：百度 CarLife+ 的车机一侧 | 消息号、握手顺序与字段布局读自 [taksssss/carone](https://github.com/taksssss/carone)（GPL 3.0）；它的 Kotlin 代码没有用，这些文件为这台车机用 C / Python 重新写。无线发现与**有线 AOA bulk 复用头**（v3.6.3）的事实与 [deku772/QPlay](https://github.com/deku772/QPlay)（AGPL 3.0）对照过——包括其中反编译的百度 SDK（`com.baidu.carlifevehicle.connect.*`）与它的回环端口泵——没有用它的代码 | 这里是 GPL 3.0 |
+| Look and colours of the pages (`qml/`), the order and content of the messages in `core/aa.c` | [OpenAuto Prodigy](https://github.com/mrmees/openauto-prodigy) and [open-android-auto](https://github.com/mrmees/open-android-auto) (mrmees). Its C++ and Qt 6 cannot run on this unit, so this is written anew in C for it | GPL 3.0 |
+| Also compared with | [aasdk](https://github.com/opencardev/aasdk) and [openauto](https://github.com/opencardev/openauto) (GPL 3.0), [Hyundai-Gen15-AA-Mod](https://github.com/kvonloraque/Hyundai-Gen15-AA-Mod) (GPL 3.0), [open-headunit](https://github.com/andreknieriem/open-headunit) | no code of theirs |
+| `core/`, `src/`, `tests/`: the protocol core and everything that deals with the unit | SensusAuto, SensusMirror, RemoteLogger and Homebrew (aaayd); the HMI sequence follows sls13n's [sensus-sdk](https://github.com/sls13n/sensus-sdk) | here GPL 3.0 |
+| `src/radio.c`: how the car is asked for another source of sound, and where the one that plays is read | after `src/route.h` and `src/quiet.h` of [SensusCarPlay](https://github.com/klusekP/SensusCarPlay-Source) (klusekP; the sum of the car's program there is by nis057489), which does it in cars. Written anew in C | GPL 3.0 |
+| The app's icon (`tools/icon.*`, and made from it `assets/*.png` but the turns, `qml/icons/app.png`) | after the logo of Android Auto, in other colours and with a plus. Google's logo is its trademark; this app is not Google's | |
+| `qml/icons/`, except `app.png` | drawn from Google's [Material Symbols](https://github.com/google/material-design-icons) | Apache 2.0 |
+| `src/letters.h` | pictures of letters from Google's [Roboto](https://github.com/googlefonts/roboto-2) Medium, and the signs of `qml/icons/` | Apache 2.0 |
+| `assets/letters-ja.bin` | pictures of the Japanese letters (kana, the kanji of Shift JIS) from [Noto Sans JP](https://github.com/notofonts/noto-cjk) Medium (Adobe and Google), made by `tools/make-letters-ja.py` | SIL Open Font License 1.1, see `third_party/noto-sans-jp/OFL.txt` |
+| `assets/default-cert.pem`, `assets/default-key.pem` | reused from the [OpenAuto Prodigy](https://github.com/mrmees/openauto-prodigy) project: its publicly available head unit certificate. The app shows it so a phone will connect; a user can override it with their own | GPL 3.0, as OpenAuto Prodigy |
+| `third_party/bearssl/` | [BearSSL](https://bearssl.org) (Thomas Pornin), unmodified | MIT, see `third_party/bearssl/LICENSE.txt` |
+| `third_party/ffmpeg/` | [FFmpeg](https://ffmpeg.org) 7.1.6 (the FFmpeg developers, see `third_party/ffmpeg/CREDITS`): its H.264 decoder, unmodified files. `ihu/h264/`, which puts it into the program, is ours | LGPL 2.1 or later, see `third_party/ffmpeg/COPYING.LGPLv2.1` |
+| `core/aac_tables.h` | the code books and bands of AAC, taken from `libavcodec/aactab.c` of the same FFmpeg 7.1.6 (Oded Shimon, Maxim Gavrilov) and put into another form. The decoder that uses them, `core/aac.c`, is ours | LGPL 2.1 or later, see `third_party/ffmpeg/COPYING.LGPLv2.1` |
+| `ihu/openihu/` | [OpenIHU](https://github.com/x119/OpenIHU) (X119) | MIT, see `ihu/openihu/LICENSE` |
+| `core/carlife.c`, `core/carlife.h`, `core/carlife_key.h`, `src/carlife_session.c`, `tests/carlife_probe.py`: the head unit's side of Baidu CarLife+ | the message numbers, the handshake order and the field layouts were read from [taksssss/carone](https://github.com/taksssss/carone) (GPL 3.0); its Kotlin code is not used, these files are written anew in C / Python for this unit. Facts about the wireless discovery were compared with [deku772/QPlay](https://github.com/deku772/QPlay) (AGPL 3.0), no code of it is used | here GPL 3.0 |
 
-唯一捆绑的证书是从 OpenAuto Prodigy 复用的公开、共享的车机证书（见上），不是秘密，也不是从 Volvo 拿的。里面没有 Volvo 的文件或钥匙，也没有车主的私钥。"Android Auto"是 Google 的商标。
-本项目与其中任何一方均无关联。
+The one bundled certificate is the public, shared head unit certificate reused from OpenAuto Prodigy (above), not a secret and not taken from Volvo. No Volvo file or key, and no
+private key of the car owner, is in it. "Android Auto" is a trademark of Google.
+This project is not affiliated with any of them.

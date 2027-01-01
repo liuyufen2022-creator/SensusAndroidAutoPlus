@@ -8,8 +8,8 @@
 #include "tls.h"
 
 enum { F_FIRST = 1, F_LAST = 2, F_CONTROL = 4, F_CRYPT = 8 };
-enum { CH_CONTROL, CH_VIDEO, CH_INPUT, CH_SENSOR, CH_MEDIA, CH_GUIDANCE, CH_SPEECH, CH_MIC, CH_BLUETOOTH, CH_NAVIGATION, CH_PLAYBACK, CH_MAP, CH_MAP_INPUT, CHANNELS };
-static const char *const channel_name[CHANNELS] = { "control", "video", "input", "sensors", "media sound", "guidance sound", "speech sound", "microphone", "bluetooth", "navigation", "playback", "map", "map input" };
+enum { CH_CONTROL, CH_VIDEO, CH_INPUT, CH_SENSOR, CH_MEDIA, CH_GUIDANCE, CH_SPEECH, CH_MIC, CH_BLUETOOTH, CH_NAVIGATION, CH_PLAYBACK, CH_MAP, CH_MAP_INPUT, CH_NONE, CH_WIFI, CHANNELS };
+static const char *const channel_name[CHANNELS] = { "control", "video", "input", "sensors", "media sound", "guidance sound", "speech sound", "microphone", "bluetooth", "navigation", "playback", "map", "map input", "?", "hotspot" };
 static int streams(int ch) { return ch == CH_VIDEO || ch == CH_MAP || (ch >= CH_MEDIA && ch <= CH_MIC); }
 
 /* channel 0, and any channel when the frame says "control" */
@@ -19,7 +19,8 @@ enum { M_VERSION = 1, M_VERSION_ANSWER, M_TLS, M_AUTH, M_DISCOVER, M_SERVICES, M
 enum { S_DATA = 0, S_CONFIG_DATA = 1, S_SETUP = 0x8000, S_START, S_STOP, S_CONFIG, S_ACK, S_MIC_ASK, S_MIC_ANSWER, S_VIDEO_ASK, S_VIDEO_FOCUS, S_LAYOUT, S_LAYOUT_PHONE, S_THEME = 0x8011, S_THEME_ANSWER };
 enum { I_REPORT = 0x8001, I_BIND, I_BOUND };
 enum { X_ASK = 0x8001, X_ANSWER, X_BATCH };            /* sensors */
-enum { SENSOR_NIGHT = 10, SENSOR_DRIVING = 13 };
+enum { W_ASK = 0x8001, W_HOTSPOT };                    /* the hotspot */
+enum { SENSOR_LOCATION = 1, SENSOR_NIGHT = 10, SENSOR_DRIVING = 13 };
 enum { PLAIN = 1, AAC_ADTS = 4 };                      /* codings of sound */
 
 static const char *message_name(int ch, int control, int id)
@@ -31,6 +32,7 @@ static const char *message_name(int ch, int control, int id)
   if (ch == CH_CONTROL || control) return id < (int)(sizeof c / sizeof *c) ? c[id] : id == 0xFF ? "UNEXPECTED MESSAGE" : id == 0xFFFF ? "FRAMING ERROR" : "?";
   if (streams(ch)) return id == 0 ? "data" : id == 1 ? "codec settings" : id >= 0x8000 && id < 0x800B ? m[id - 0x8000] : id == S_THEME ? "theme" : id == S_THEME_ANSWER ? "theme answer" : "?";
   if (ch == CH_INPUT || ch == CH_MAP_INPUT) return id == I_REPORT ? "input" : id == I_BIND ? "keys wanted" : id == I_BOUND ? "keys" : "?";
+  if (ch == CH_WIFI) return id == W_ASK ? "hotspot wanted" : id == W_HOTSPOT ? "hotspot" : "?";
   if (ch == CH_SENSOR) return id == X_ASK ? "sensor wanted" : id == X_ANSWER ? "sensor answer" : id == X_BATCH ? "sensor values" : "?";
   return "";
 }
@@ -45,7 +47,10 @@ struct aa {
   aa_config conf;
   identity id;
   tls tls;
-  int stage, tls_on, plain_done, greeted_again, talking, voice_try;
+  int stage, tls_on, plain_done, greeted_again, talking, voice_try, bluetooth_asked;
+  char phone_bt[18];                                   /* the phone's own address in Bluetooth, as it told it with its question; never in a log */
+  u8 flight[8192];                                     /* what TLS says in one go, see push_tls */
+  u32 flight_n;
   u32 voice_at;
   /* coming in */
   u8 frame[8 + 65536];
@@ -70,6 +75,7 @@ struct aa {
   u32 input_ms; u64 input_now, input_us;               /* the time of touches and keys, see input_time */
   int video_focus, video_started, mic_open, mic_unacked, mic_window, mic_acked;
   int driving, night, want_driving, want_night;
+  int location, want_location, placed, lat, lon;       /* offered; asked for; whether a position has come, and the last one */
   int focus_wanted; u32 focus_at;
   /* time */
   u32 started, heard, pinged, stage_at, summed, mic_at;
@@ -176,7 +182,8 @@ static void post(aa *s, int ch, int flags, int id, const u8 *p, int n)
   s->last = m;
   s->n.queued++;
   note(s, 1, ch, (flags & F_CONTROL) != 0, id);
-  int often = id == I_REPORT || id == S_ACK || id == M_PING || id == M_PONG || (ch == CH_MIC && id == S_DATA);
+  int often = id == I_REPORT || id == S_ACK || id == M_PING || id == M_PONG || (ch == CH_MIC && id == S_DATA)
+           || (ch == CH_SENSOR && id == X_BATCH && n > 0 && p[0] == (SENSOR_LOCATION << 3 | 2));      /* where the car is stays out of the log */
   if (!often) {
     char t[700];
     if (ch == CH_CONTROL && (id == M_TLS || id == M_VERSION)) say(s, AA_DETAIL, "[aa] > %s, %d bytes", message_name(ch, 1, id), n);
@@ -185,7 +192,24 @@ static void post(aa *s, int ch, int flags, int id, const u8 *p, int n)
   s->host.wake(s->host.ctx);
 }
 static void send_pb(aa *s, int ch, int id, const pbw *w) { post(s, ch, F_CRYPT, id, w->b, w->n); }
-static void send_tls(void *ctx, const u8 *p, u32 n) { post(ctx, CH_CONTROL, 0, M_TLS, p, (int)n); }
+static void flush_tls(aa *s) { if (s->flight_n) post(s, CH_CONTROL, 0, M_TLS, s->flight, (int)s->flight_n); s->flight_n = 0; }
+static void send_tls(void *ctx, const u8 *p, u32 n)
+{
+  aa *s = ctx;
+  if (n > sizeof s->flight - s->flight_n) flush_tls(s);
+  if (n > sizeof s->flight) { post(s, CH_CONTROL, 0, M_TLS, p, (int)n); return; }
+  memcpy(s->flight + s->flight_n, p, n);
+  s->flight_n += n;
+}
+/* What TLS says in one go is one message, however many records it is: an ATOTO CB6A (a box that is a phone to the car) answered the first of
+ * three with status -3, seen on a cable. */
+static int push_tls(aa *s, const u8 *p, u32 n, void (*got)(void *, const u8 *, u32))
+{
+  int bad = tls_push(&s->tls, p, n, send_tls, got);
+  flush_tls(s);
+  return bad;
+}
+static void discard(void *ctx, const u8 *p, u32 n);
 static void send_int(aa *s, int ch, int flags, int id, int field, int v)
 {
   u8 b[16]; pbw w;
@@ -249,6 +273,9 @@ int aa_map_coded(int w, int h, int *coded_w, int *coded_h)
   return 0;
 }
 
+static int map_wide(const aa_config *c) { return c->map_pic_w ? c->map_pic_w : c->map_w; }      /* what is used of the map's picture */
+static int map_high(const aa_config *c) { return c->map_pic_w ? c->map_pic_h : AA_MAP_H; }
+
 /* What of a picture is not to be used, in the newer way. A phone that finds this no longer looks at the two margins beside it, so they are in it again. */
 static void more_of_it(pbw *v, int margin_w, int margin_h, int edge_x, int edge_top, int edge_y, int ours, int theme)     /* ours: what the phone leaves out as we show it. 1 the clock, 5 the next turn */
 {
@@ -267,6 +294,18 @@ static void more_of_it(pbw *v, int margin_w, int margin_h, int edge_x, int edge_
 
 static int theme(aa *s) { return (s->conf.ui_theme == 1 || s->conf.ui_theme == 2) && s->conf.protocol >= 43 ? s->night ? 2 : 1 : 0; }
 static int themed(aa *s) { return s->conf.ui_theme && s->conf.protocol >= 43; }      /* a theme is named to the phone at all; with ui_theme 3 it is 0, "automatic" */      /* what the phone is to draw its own bars and menus in; the map goes by the night sensor */
+static int hands_over(const aa_config *c) { return c->bluetooth[0] && c->wifi_address[0] && c->wifi_name[0] && c->wifi_key[0]; }
+static void send_hotspot(aa *s)                        /* asked for or not: a phone may only keep what it is given */
+{
+  const aa_config *c = &s->conf;
+  u8 b[160]; pbw w;
+  pb_init(&w, b, sizeof b);
+  pb_str(&w, 1, c->wifi_key); pb_int(&w, 2, 5); pb_str(&w, 3, c->wifi_name);     /* 5: WPA2, personal. Over Bluetooth the same is 8, see join.c */
+  if (c->wifi_channel) pb_int(&w, 4, c->wifi_channel);
+  pb_int(&w, 5, 1);                                    /* on only while a phone needs it */
+  send_pb(s, CH_WIFI, W_HOTSPOT, &w);
+  memset(b, 0, sizeof b);
+}
 static void send_services(aa *s)
 {
   static u8 all_b[2048];
@@ -312,6 +351,7 @@ static void send_services(aa *s)
     pb_int(&w, 6, 1); pb_int(&w, 7, 1);                /* screen 1; a cluster */
     add_service(&all, CH_MAP, 3, &w);
     pb_init(&w, b, sizeof b);
+    if (c->map_touch) { pb_init(&v, b2, sizeof b2); pb_int(&v, 1, map_wide(c)); pb_int(&v, 2, map_high(c)); pb_int(&v, 3, 1); pb_sub(&w, 2, &v); }
     pb_int(&w, 5, 1);
     add_service(&all, CH_MAP_INPUT, 4, &w);
   }
@@ -327,8 +367,8 @@ static void send_services(aa *s)
 
   /* sensors */
   pb_init(&w, b, sizeof b);
-  static const int sensors[] = { SENSOR_DRIVING, SENSOR_NIGHT };
-  for (int i = 0; i < 2; i++) { pb_init(&v, b2, sizeof b2); pb_int(&v, 1, sensors[i]); pb_sub(&w, 1, &v); }
+  static const int sensors[] = { SENSOR_DRIVING, SENSOR_NIGHT, SENSOR_LOCATION };
+  for (int i = 0; i < (c->location ? 3 : 2); i++) { pb_init(&v, b2, sizeof b2); pb_int(&v, 1, sensors[i]); pb_sub(&w, 1, &v); }
   add_service(&all, CH_SENSOR, 2, &w);
 
   /* the three sounds. A service names one coding only */
@@ -354,6 +394,7 @@ static void send_services(aa *s)
     pb_packed(&w, 2, ways, 2);
     add_service(&all, CH_BLUETOOTH, 6, &w);
   }
+  if (hands_over(c)) { pb_init(&w, b, sizeof b); pb_str(&w, 1, c->wifi_address); add_service(&all, CH_WIFI, 14, &w); }
   pb_init(&w, b, sizeof b);
   pb_int(&w, 1, 1000);
   if (c->turn_pictures) {                              /* turns with the navigation app's own picture: 256x256, as other head units ask for it */
@@ -389,6 +430,17 @@ void aa_driving(aa *s, int bits) { if (s->driving == bits) return; s->driving = 
 static void send_layout(aa *s);
 void aa_night(aa *s, int night) { if (s->night == night) return; s->night = night; if (s->want_night) send_sensor(s, SENSOR_NIGHT, night); }      /* the theme follows from aa_tick, see send_layout */
 
+/* latitude and longitude only: how exact it is, the height, the speed and the direction may be left out, and what the car says of them is not known yet */
+static void send_location(aa *s)
+{
+  u8 b[40], b2[32]; pbw w, v;
+  if (!s->ch[CH_SENSOR].open || !s->want_location || !s->placed) return;
+  pb_init(&v, b2, sizeof b2); pb_int(&v, 2, s->lat); pb_int(&v, 3, s->lon);
+  pb_init(&w, b, sizeof b); pb_sub(&w, SENSOR_LOCATION, &v);
+  send_pb(s, CH_SENSOR, X_BATCH, &w);
+}
+void aa_location(aa *s, int lat_e7, int lon_e7) { s->placed = 1; s->lat = lat_e7; s->lon = lon_e7; send_location(s); }
+
 /* ---- messages ---- */
 static void on_control(aa *s, int ch, int id, const u8 *p, u32 n)
 {
@@ -405,12 +457,13 @@ static void on_control(aa *s, int ch, int id, const u8 *p, u32 n)
     if (!s->id.key_type) say(s, AA_ERROR, "[aa] we have no certificate to show");
     set_stage(s, AA_TLS, 0);
     tls_start(&s->tls, &s->id, s->conf.seed, tls_log, s);
-    if (tls_push(&s->tls, 0, 0, send_tls, send_tls) < 0) set_stage(s, AA_FAILED, tls_error(&s->tls, t, sizeof t));
+    s->flight_n = 0;
+    if (push_tls(s, 0, 0, discard) < 0) set_stage(s, AA_FAILED, tls_error(&s->tls, t, sizeof t));
     return;
   }
   case M_TLS:
     if (s->stage != AA_TLS) { say(s, AA_ERROR, "[aa] TLS data at the wrong time"); return; }
-    if (tls_push(&s->tls, p, n, send_tls, send_tls) < 0) { set_stage(s, AA_FAILED, tls_error(&s->tls, t, sizeof t)); return; }
+    if (push_tls(s, p, n, discard) < 0)      /* what a phone sends encrypted right behind its handshake is not sent back to it in the open */ { set_stage(s, AA_FAILED, tls_error(&s->tls, t, sizeof t)); return; }
     if (!tls_ready(&s->tls)) return;
     say(s, AA_INFO, "[tls] encrypted: %s; our certificate was %s", tls_cipher(&s->tls, t, sizeof t), s->tls.asked ? "asked for" : "NOT asked for");
     pb_int(&w, 1, 0);
@@ -428,6 +481,7 @@ static void on_control(aa *s, int ch, int id, const u8 *p, u32 n)
     t[0] = 0;
     while (pb_next(&r)) if ((r.field == 4 || r.field == 5) && r.type == 2) {
       int l = (int)strlen(t), k = 0;
+      if (l >= 120) break;                             /* a phone with hundreds of such fields: each one more put a space further on, past the end of t */
       if (l) t[l++] = ' ';
       for (; k < (int)r.len && l < 120; k++) t[l++] = (char)r.data[k];
       t[l] = 0;
@@ -443,6 +497,7 @@ static void on_control(aa *s, int ch, int id, const u8 *p, u32 n)
     if (service != ch) say(s, AA_ERROR, "[aa] channel %d opened for service %d", ch, service);
     if (known) { s->ch[ch].open = 1; say(s, AA_INFO, "[aa] channel open: %s", channel_name[ch]); }
     if (known) send_int(s, ch, F_CONTROL | F_CRYPT, M_OPENED, 1, 0);
+    if (ch == CH_WIFI && hands_over(&s->conf)) { say(s, AA_INFO, "[aa] the phone takes the car's hotspot, for the next time without a cable"); send_hotspot(s); }
     return;
   }
   case M_CLOSE: if (ch > 0 && ch < CHANNELS) { s->ch[ch].open = 0; say(s, AA_INFO, "[aa] channel closed: %s", channel_name[ch]); } return;
@@ -558,7 +613,7 @@ static void on_stream(aa *s, int ch, int id, const u8 *p, u32 n)
       if (id == S_DATA && !s->n.video_frames++) map_focus(s);
       s->n.video_bytes += n;
       s->host.video(s->host.ctx, p, n, ts, id == S_CONFIG_DATA);
-    } else if (ch == CH_MAP) s->host.map(s->host.ctx, p, n, id == S_CONFIG_DATA);
+    } else if (ch == CH_MAP) s->host.map(s->host.ctx, p, n, ts, id == S_CONFIG_DATA);
     else if (stream >= 0 && stream < AA_STREAMS) {
       s->n.audio_bytes[stream] += n;
       if (ch == CH_MEDIA && s->n.music_kind == AAC_ADTS) { if (id == S_DATA) s->host.aac(s->host.ctx, p, n); }      /* its settings are in every frame's header */
@@ -627,19 +682,38 @@ static void on_sensor(aa *s, int id, const u8 *p, u32 n)
   if (id != X_ASK) return;
   int type = (int)pb_get(p, n, 1, 0);
   say(s, AA_INFO, "[aa] sensor %d wanted", type);
-  send_int(s, CH_SENSOR, F_CRYPT, X_ANSWER, 1, type == SENSOR_DRIVING || type == SENSOR_NIGHT ? 0 : -1);
+  send_int(s, CH_SENSOR, F_CRYPT, X_ANSWER, 1, type == SENSOR_DRIVING || type == SENSOR_NIGHT || (type == SENSOR_LOCATION && s->location) ? 0 : -1);
   if (type == SENSOR_DRIVING) { s->want_driving = 1; send_sensor(s, type, s->driving); }
   if (type == SENSOR_NIGHT) { s->want_night = 1; send_sensor(s, type, s->night); }
+  if (type == SENSOR_LOCATION && s->location) { s->want_location = 1; send_location(s); }
 }
 
+static void bluetooth_answer(aa *s)
+{
+  u8 b[24]; pbw w;
+  pb_init(&w, b, sizeof b);
+  pb_int(&w, 1, s->conf.bluetooth_waits ? -10 : 0);    /* -10: later, the phone waits for another answer */
+  pb_int(&w, 2, !s->conf.bluetooth_waits);             /* already paired: the car's own Bluetooth sees to that. The phone then connects, and looks after it */
+  send_pb(s, CH_BLUETOOTH, 0x8002, &w);
+}
 static void on_bluetooth(aa *s, int id, const u8 *p, u32 n)
 {
-  u8 b[16]; pbw w;
-  (void)p; (void)n;
+  pbr r;                                               /* its own address, and how it would pair */
   if (id != 0x8001) return;
-  pb_init(&w, b, sizeof b);
-  pb_int(&w, 1, 0); pb_int(&w, 2, 1);                  /* already paired: the car's own Bluetooth sees to that */
-  send_pb(s, CH_BLUETOOTH, 0x8002, &w);
+  pb_read(&r, p, n);
+  while (pb_next(&r)) if (r.field == 1 && r.type == 2 && r.len == 17) { memcpy(s->phone_bt, r.data, 17); s->phone_bt[17] = 0; }
+  say(s, AA_INFO, "[aa] the phone asks for the car's Bluetooth, for calls: %s", s->conf.bluetooth_waits ? "it is to wait until the car has one there" : "it may connect");
+  s->bluetooth_asked = 1;
+  bluetooth_answer(s);
+}
+void aa_phone_bluetooth(aa *s, char out[18]) { memcpy(out, s->phone_bt, 18); out[17] = 0; }
+void aa_calls(aa *s)
+{
+  if (!s->conf.bluetooth_waits) return;
+  s->conf.bluetooth_waits = 0;
+  if (!live(s) || !s->bluetooth_asked) return;
+  say(s, AA_INFO, "[aa] the car has a phone in its Bluetooth: this one may connect, for calls");
+  bluetooth_answer(s);
 }
 
 static void copy_text(char *out, int cap, const pbr *r)
@@ -790,12 +864,14 @@ static void on_navigation(aa *s, int id, const u8 *p, u32 n)
   }
 }
 
+static int seconds(const u8 *p, u32 n, int field) { u64 v = pb_get(p, n, field, 0); return v < 360000 ? (int)v : 0; }      /* under a hundred hours, or it is no time of a song */
 static void on_playback(aa *s, int id, const u8 *p, u32 n)
 {
   char t[160];
   pbr r;
-  if (id == 0x8001) event(s, AA_EV_PLAYING, pb_get(p, n, 1, 0) == 2, 0, 0);
+  if (id == 0x8001) event(s, AA_EV_PLAYING, pb_get(p, n, 1, 0) == 2, seconds(p, n, 3), 0);
   if (id == 0x8003) {
+    event(s, AA_EV_SONG, 3, seconds(p, n, 6), 0);
     for (int i = 0; i < 3; i++) { t[0] = 0; if (inner(p, n, 1 + i, &r)) copy_text(t, sizeof t, &r); event(s, AA_EV_SONG, i, 0, t); }
     if (inner(p, n, 4, &r)) s->host.cover(s->host.ctx, r.data, r.len); else s->host.cover(s->host.ctx, 0, 0);
   }
@@ -822,6 +898,7 @@ static void on_message(aa *s, int ch, int control, const u8 *p, u32 n)
   else if (ch == CH_BLUETOOTH) on_bluetooth(s, id, p, n);
   else if (ch == CH_NAVIGATION) on_navigation(s, id, p, n);
   else if (ch == CH_PLAYBACK) on_playback(s, id, p, n);
+  else if (ch == CH_WIFI && id == W_ASK && hands_over(&s->conf)) send_hotspot(s);
 }
 
 /* ---- coming in ---- */
@@ -840,7 +917,8 @@ static void collect(void *ctx, const u8 *p, u32 n)
   if (!n) return;
   u32 need = c->n + n;
   if (need > c->cap) {
-    u32 cap = need > c->total ? need : c->total;
+    u32 said = c->total > 1024 * 1024 ? 1024 * 1024 : c->total;      /* what the phone says the message will be is believed up to this; beyond it, room is made as the bytes come */
+    u32 cap = need > said ? need : said;
     cap = cap < 32768 ? 32768 : cap + cap / 4;
     u8 *b = s->alloc(cap);
     if (!b) { set_stage(s, AA_FAILED, "消息太大，或者没有内存放它"); return; }
@@ -876,7 +954,7 @@ static void on_frame(aa *s, int ch, int flags, u32 total, const u8 *p, u32 n)
   }
   if (flags & F_CRYPT) {
     if (!s->tls_on) { s->n.foreign++; say(s, AA_ERROR, "[aa] an encrypted frame before TLS is up: is another program talking to the phone as well?"); return; }
-    if (tls_push(&s->tls, p, n, send_tls, drop ? discard : collect) < 0) { set_stage(s, AA_FAILED, tls_error(&s->tls, t, sizeof t)); return; }
+    if (push_tls(s, p, n, drop ? discard : collect) < 0) { set_stage(s, AA_FAILED, tls_error(&s->tls, t, sizeof t)); return; }
   } else if (!drop) collect(s, p, n);
   if (drop || !live(s) || !(flags & F_LAST)) return;
   channel *c = &s->ch[ch];
@@ -945,11 +1023,11 @@ void aa_start(aa *s, const aa_config *c)
 {
   u32 now = s->host.ms(s->host.ctx);
   s->conf = *c;
-  s->have = 0; s->tls_on = 0; s->plain_done = 0; s->greeted_again = 0; s->talking = 0; s->voice_try = 0; s->ping_open = 0; s->first = s->last = 0;
+  s->have = 0; s->tls_on = 0; s->plain_done = 0; s->greeted_again = 0; s->talking = 0; s->voice_try = 0; s->bluetooth_asked = 0; s->phone_bt[0] = 0; s->ping_open = 0; s->first = s->last = 0;
   s->kinds = 0;
   s->map_on = 1; s->map_set = 0; s->map_told = -1;
   s->below = s->below_told = 0; s->layout_at = 0; s->theme_at = s->sent_at = s->video_at = 0;
-  s->video_started = -1; s->mic_open = 0; s->want_driving = s->want_night = 0; s->focus_wanted = 0; s->mic_window = 2; s->lanes[0] = 0; s->exit = s->exit_angle = 0;
+  s->video_started = -1; s->mic_open = 0; s->want_driving = s->want_night = s->want_location = s->placed = 0; s->location = c->location; s->focus_wanted = 0; s->mic_window = 2; s->lanes[0] = 0; s->exit = s->exit_angle = 0;
   for (int i = 0; i < CHANNELS; i++) { s->ch[i].n = 0; s->ch[i].open = s->ch[i].busy = 0; s->session[i] = 0; s->told[i] = 0; }
   memset(&s->n, 0, sizeof s->n); memset(&s->before, 0, sizeof s->before);
   s->started = s->heard = s->summed = s->stage_at = s->input_ms = now;
@@ -1028,13 +1106,13 @@ static u64 input_time(aa *s)
   return s->input_us;
 }
 
-void aa_touch(aa *s, int action, int index, const aa_point *p, int n)
+static void touch(aa *s, int ch, int wide, int high, int action, int index, const aa_point *p, int n)
 {
   u8 b[400], t[300], one[24]; pbw w, v, q;
-  if (!live(s) || !s->ch[CH_INPUT].open || n < 1 || n > 10) return;
+  if (!live(s) || !s->ch[ch].open || n < 1 || n > 10) return;
   pb_init(&v, t, sizeof t);
   for (int i = 0; i < n; i++) {
-    int x = p[i].x < 0 ? 0 : p[i].x >= s->conf.touch_w ? s->conf.touch_w - 1 : p[i].x, y = p[i].y < 0 ? 0 : p[i].y >= s->conf.touch_h ? s->conf.touch_h - 1 : p[i].y;
+    int x = p[i].x < 0 ? 0 : p[i].x >= wide ? wide - 1 : p[i].x, y = p[i].y < 0 ? 0 : p[i].y >= high ? high - 1 : p[i].y;
     pb_init(&q, one, sizeof one);
     pb_int(&q, 1, x); pb_int(&q, 2, y); pb_int(&q, 3, p[i].id);
     pb_sub(&v, 1, &q);
@@ -1043,9 +1121,12 @@ void aa_touch(aa *s, int action, int index, const aa_point *p, int n)
   pb_init(&w, b, sizeof b);
   pb_u64(&w, 1, input_time(s) * (s->conf.touch_micros ? 1 : 1000));      /* nanoseconds, see aa_config */
   pb_sub(&w, 3, &v);
-  send_pb(s, CH_INPUT, I_REPORT, &w);
-  if (action != AA_MOVE && s->n.touches++ < 40) say(s, AA_DETAIL, "[aa] > touch %s %d of %d at %d,%d", action == AA_DOWN || action == AA_DOWN_MORE ? "down" : "up", index, n, p[index < n ? index : 0].x, p[index < n ? index : 0].y);
+  send_pb(s, ch, I_REPORT, &w);
+  if (action != AA_MOVE && s->n.touches++ < 40) say(s, AA_DETAIL, "[aa] > %stouch %s %d of %d at %d,%d", ch == CH_INPUT ? "" : "map ", action == AA_DOWN || action == AA_DOWN_MORE ? "down" : "up", index, n, p[index < n ? index : 0].x, p[index < n ? index : 0].y);
 }
+
+void aa_touch(aa *s, int action, int index, const aa_point *p, int n) { touch(s, CH_INPUT, s->conf.touch_w, s->conf.touch_h, action, index, p, n); }
+void aa_map_touch(aa *s, int action, int index, const aa_point *p, int n) { if (s->conf.map_touch) touch(s, CH_MAP_INPUT, map_wide(&s->conf), map_high(&s->conf), action, index, p, n); }
 
 static int key(aa *s, int code, int down, int held)
 {
@@ -1062,6 +1143,8 @@ static int key(aa *s, int code, int down, int held)
   return 1;
 }
 void aa_key(aa *s, int code, int down) { key(s, code, down, 0); }
+
+int aa_talking(const aa *s) { return live(s) && s->talking; }
 
 /* The unit's own Android Auto sends just this one message: the search key, down, as a long press. No "up" follows.
  * If the phone does not listen after that, aa_tick asks in other ways. */

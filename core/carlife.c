@@ -52,12 +52,16 @@ struct carlife {
   int encrypted;
   u8 key[32];
   int key_len;
+  br_aes_ct_cbcenc_keys aenc;                   /* set up once when the content key arrives, not for every 16-byte block */
+  br_aes_ct_cbcdec_keys adec;
+  int aes_ready;
   int video_crypto;                             /* 0 unknown, 1 AES, 2 plaintext */
   int video_pad;                                /* with video_crypto 1: 1 PKCS#7 padding, 0 whole blocks only */
   int video_warned;
   u32 video_chunks;
   u32 vw, vh, vfps;
   int music_running;                            /* -1 unknown, 1 playing, 0 paused (0x10026 module 3) */
+  int paused_by_car;                            /* the car took its sound away: the phone was told to pause */
   /* buffers */
   u8 *dec; u32 dec_cap;
   u8 *avc; u32 avc_len, avc_cap;
@@ -75,6 +79,18 @@ struct carlife {
 static void c_log(carlife *c, int level, const char *s) { if (c->h.log) c->h.log(c->h.ctx, level, s); }
 static void c_event(carlife *c, int ev, int a, int b, const char *t) { if (c->h.event) c->h.event(c->h.ctx, ev, a, b, t); }
 static u32 c_ms(carlife *c) { return c->h.ms ? c->h.ms(c->h.ctx) : 0; }
+
+/* What the phone's music does, as far as it is known (-1 unknown, 1 playing, 0 paused): every change is told to the
+ * session, also the one after the car had the phone paused (hard key 0x20) and the driver presses play on the phone,
+ * so that the sound is asked for again. A phone that plays is no longer paused by the car, whoever set it going. */
+static void set_music(carlife *c, int on)
+{
+  on = on != 0;
+  if (on) c->paused_by_car = 0;
+  if (c->music_running == on) return;
+  c->music_running = on;
+  c_event(c, CL_EV_PLAYING, on, 0, 0);
+}
 
 /* ---- protobuf helpers (the shared ones in util.c write; reading through pbr) ---- */
 typedef struct { u8 b[TEXT_CAP]; pbw w; } pbuf;
@@ -101,36 +117,44 @@ static int b64_decode(const u8 *in, u32 n, u8 *out, u32 cap)
   return (int)o;
 }
 
-/* ---- AES/ECB through BearSSL's CBC engine, one block at a time with a zero IV ---- */
-static void aes_ecb_block_enc(const u8 *key, int klen, u8 *blk)
+/* ---- AES/ECB through BearSSL's CBC engine, one block at a time with a zero IV ----
+ * The key schedule is made once, when the content key arrives (aes_setup), and kept in the session: a large video chunk
+ * is tens of thousands of blocks, and setting the key up for each of them was most of the work. */
+static void aes_setup(carlife *c)
 {
-  br_aes_ct_cbcenc_keys k; u8 iv[16];
-  br_aes_ct_cbcenc_init(&k, key, (size_t)klen);
-  memset(iv, 0, sizeof iv);
-  br_aes_ct_cbcenc_run(&k, iv, blk, 16);
+  c->aes_ready = 0;
+  if (!c->key_len) return;
+  br_aes_ct_cbcenc_init(&c->aenc, c->key, (size_t)c->key_len);
+  br_aes_ct_cbcdec_init(&c->adec, c->key, (size_t)c->key_len);
+  c->aes_ready = 1;
 }
-static void aes_ecb_block_dec(const u8 *key, int klen, u8 *blk)
+static void aes_ecb_block_enc(carlife *c, u8 *blk)
 {
-  br_aes_ct_cbcdec_keys k; u8 iv[16];
-  br_aes_ct_cbcdec_init(&k, key, (size_t)klen);
+  u8 iv[16];
   memset(iv, 0, sizeof iv);
-  br_aes_ct_cbcdec_run(&k, iv, blk, 16);
+  br_aes_ct_cbcenc_run(&c->aenc, iv, blk, 16);
 }
-static u32 aes_encrypt_pkcs7(const u8 *key, int klen, const u8 *in, u32 n, u8 *out, u32 cap)
+static void aes_ecb_block_dec(carlife *c, u8 *blk)
+{
+  u8 iv[16];
+  memset(iv, 0, sizeof iv);
+  br_aes_ct_cbcdec_run(&c->adec, iv, blk, 16);
+}
+static u32 aes_encrypt_pkcs7(carlife *c, const u8 *in, u32 n, u8 *out, u32 cap)
 {
   u32 pad = 16 - (n & 15), o = 0, i = 0;
-  if (n + pad > cap) return 0;
+  if (!c->aes_ready || n + pad > cap) return 0;
   for (i = 0; i < n; i++) out[i] = in[i];
   for (u32 k = 0; k < pad; k++) out[n + k] = (u8)pad;
-  for (o = 0; o < n + pad; o += 16) aes_ecb_block_enc(key, klen, out + o);
+  for (o = 0; o < n + pad; o += 16) aes_ecb_block_enc(c, out + o);
   return n + pad;
 }
 /* returns length of plaintext, 0 on error; pkcs7: strip the padding, else leave as is */
-static u32 aes_decrypt(const u8 *key, int klen, const u8 *in, u32 n, u8 *out, u32 cap, int pkcs7)
+static u32 aes_decrypt(carlife *c, const u8 *in, u32 n, u8 *out, u32 cap, int pkcs7)
 {
-  if (!n || (n & 15) || n > cap) return 0;
+  if (!c->aes_ready || !n || (n & 15) || n > cap) return 0;
   for (u32 i = 0; i < n; i++) out[i] = in[i];
-  for (u32 i = 0; i < n; i += 16) aes_ecb_block_dec(key, klen, out + i);
+  for (u32 i = 0; i < n; i += 16) aes_ecb_block_dec(c, out + i);
   if (!pkcs7) return n;
   u8 p = out[n - 1];
   if (!p || p > 16 || p > n) return 0;
@@ -198,7 +222,7 @@ static void reply(carlife *c, u32 msgid, const u8 *body, u32 n, const char *what
   u32 total;
   if (n > sizeof enc - 16) { c_log(c, 0, "[cl] reply body too large"); return; }
   if (encrypt && c->encrypted && c->key_len) {
-    u32 en = aes_encrypt_pkcs7(c->key, c->key_len, body, n, enc, sizeof enc);
+    u32 en = aes_encrypt_pkcs7(c, body, n, enc, sizeof enc);
     if (!en) { c_log(c, 0, "[cl] encryption of a reply failed"); return; }
     body = enc; n = en;
   }
@@ -221,8 +245,8 @@ static const u8 *cmd_plain(carlife *c, const u8 *body, u32 n, u32 *outn)
 {
   *outn = n;
   if (!c->encrypted || !c->key_len || !n || (n & 15) || n > c->dec_cap) return body;
-  u32 k = aes_decrypt(c->key, c->key_len, body, n, c->dec, c->dec_cap, 1);
-  if (!k) k = aes_decrypt(c->key, c->key_len, body, n, c->dec, c->dec_cap, 0);
+  u32 k = aes_decrypt(c, body, n, c->dec, c->dec_cap, 1);
+  if (!k) k = aes_decrypt(c, body, n, c->dec, c->dec_cap, 0);
   if (!k) return body;
   *outn = k;
   return c->dec;
@@ -344,10 +368,7 @@ static void handle_module_status(carlife *c, const u8 *p, u32 n)
     }
   }
   if (off) send_modules(c, off);
-  if (music >= 0 && music != c->music_running) {
-    c->music_running = music;
-    c_event(c, CL_EV_PLAYING, music, 0, 0);
-  }
+  if (music >= 0) set_music(c, music);
 }
 
 static void handle_media_info(carlife *c, const u8 *p, u32 n)
@@ -452,10 +473,11 @@ static void on_cmd(carlife *c, u32 msgid, const u8 *body, u32 n)
     reply(c, M_SEED_ACK, 0, 0, "seed ack", 0);          /* plaintext: encryption starts after this */
     if (kn) {
       memcpy(c->key, key, (size_t)kn); c->key_len = kn; c->encrypted = 1;
+      aes_setup(c);
       fmt(line, sizeof line, "[cl] content key ready: %d B, encryption from the next frame on", kn);
       c_log(c, 1, line);
     } else {
-      c->encrypted = 0; c->key_len = 0;
+      c->encrypted = 0; c->key_len = 0; c->aes_ready = 0;
       c_log(c, 0, "[cl] the content key from 0x1006c could not be used");
     }
     return;
@@ -664,8 +686,8 @@ static void audio_init(carlife *c, int stream, const u8 *body, u32 n)
 {
   u32 rate = 0, ch = 0, bits = 16; int crypto = 0;
   if (c->key_len && n && (n & 15) == 0 && n <= c->dec_cap) {
-    u32 k = aes_decrypt(c->key, c->key_len, body, n, c->dec, c->dec_cap, 1);
-    if (!k) k = aes_decrypt(c->key, c->key_len, body, n, c->dec, c->dec_cap, 0);
+    u32 k = aes_decrypt(c, body, n, c->dec, c->dec_cap, 1);
+    if (!k) k = aes_decrypt(c, body, n, c->dec, c->dec_cap, 0);
     if (k && parse_fmt(c->dec, k, &rate, &ch, &bits)) crypto = 1;
   }
   if (!crypto && parse_fmt(body, n, &rate, &ch, &bits)) crypto = 2;
@@ -694,8 +716,8 @@ static void audio_data(carlife *c, int stream, const u8 *body, u32 n)
   if (a->mode == 2) {                                  /* AES from here on */
     u32 k = 0;
     if ((n & 15) == 0 && n <= half) {
-      k = aes_decrypt(c->key, c->key_len, body, n, buf_pk, half, 1);
-      if (!k) k = aes_decrypt(c->key, c->key_len, body, n, buf_pk, half, 0);
+      k = aes_decrypt(c, body, n, buf_pk, half, 1);
+      if (!k) k = aes_decrypt(c, body, n, buf_pk, half, 0);
     }
     if (k) audio_play(c, stream, buf_pk, k); else audio_play(c, stream, body, n);
     return;
@@ -704,9 +726,9 @@ static void audio_data(carlife *c, int stream, const u8 *body, u32 n)
   u32 best_s = pcm_score(body, n), best_n = n;
   const u8 *pick = body;
   if ((n & 15) == 0 && n <= half) {
-    u32 k = aes_decrypt(c->key, c->key_len, body, n, buf_pk, half, 1);
+    u32 k = aes_decrypt(c, body, n, buf_pk, half, 1);
     if (k) { u32 sc = pcm_score(buf_pk, k); if (sc < best_s) { best_s = sc; best_n = k; pick = buf_pk; } }
-    k = aes_decrypt(c->key, c->key_len, body, n, buf_raw, half, 0);
+    k = aes_decrypt(c, body, n, buf_raw, half, 0);
     if (k) { u32 sc = pcm_score(buf_raw, k); if (sc < best_s) { best_s = sc; best_n = k; pick = buf_raw; } }
   }
   int enc = pick != body;
@@ -726,7 +748,7 @@ static void on_audio(carlife *c, int stream, u32 msgid, const u8 *body, u32 n)
   if (msgid == init_id) { audio_init(c, stream, body, n); return; }
   if (msgid == data_id) { audio_data(c, stream, body, n); return; }
   if (stream == 0 && (msgid == 0x30002 || msgid == 0x30003 || msgid == 0x30004)) {
-    c_event(c, CL_EV_PLAYING, msgid == 0x30004, 0, 0);
+    set_music(c, msgid == 0x30004);
     return;
   }
   if (msgid == 0x40002 || msgid == 0x50004 || msgid == 0x50006) return;      /* TTS end, VR stop / interrupt */
@@ -765,10 +787,10 @@ static void on_video(carlife *c, u32 msgid, const u8 *body, u32 n, u32 ts)
       c_log(c, 1, "[cl] the video channel is plaintext");
     } else if (c->encrypted && c->key_len) {
       if ((n & 15) == 0 && n <= c->dec_cap) {
-        u32 k = aes_decrypt(c->key, c->key_len, body, n, c->dec, c->dec_cap, 1);
+        u32 k = aes_decrypt(c, body, n, c->dec, c->dec_cap, 1);
         if (k && annexb_head(c->dec, k)) { c->video_pad = 1; data = c->dec; dn = k; }
         else {
-          k = aes_decrypt(c->key, c->key_len, body, n, c->dec, c->dec_cap, 0);
+          k = aes_decrypt(c, body, n, c->dec, c->dec_cap, 0);
           if (k && annexb_head(c->dec, k)) { c->video_pad = 0; data = c->dec; dn = k; }
         }
         if (data != body) {
@@ -780,8 +802,8 @@ static void on_video(carlife *c, u32 msgid, const u8 *body, u32 n, u32 ts)
   } else if (c->video_crypto == 1) {
     /* already known to be ciphertext: decrypt every chunk, with or without a start code at its front */
     if ((n & 15) == 0 && n <= c->dec_cap) {
-      u32 k = c->video_pad ? aes_decrypt(c->key, c->key_len, body, n, c->dec, c->dec_cap, 1) : 0;
-      if (!k) k = aes_decrypt(c->key, c->key_len, body, n, c->dec, c->dec_cap, 0);
+      u32 k = c->video_pad ? aes_decrypt(c, body, n, c->dec, c->dec_cap, 1) : 0;
+      if (!k) k = aes_decrypt(c, body, n, c->dec, c->dec_cap, 0);
       if (k) { data = c->dec; dn = k; }
       else if (!c->video_warned) { c->video_warned = 1; c_log(c, 1, "[cl] a video chunk did not decrypt; it is passed on as it is"); }
     } else if (!c->video_warned) {
@@ -883,14 +905,24 @@ void cl_touch(carlife *c, int kind, int x, int y)
   pbu32(&p.w, 1, (u32)x); pbu32(&p.w, 2, (u32)y);
   n = (u32)p.w.n;
   memcpy(body, p.b, n);
-  if (c->encrypted && c->key_len) { n = aes_encrypt_pkcs7(c->key, c->key_len, body, n, enc, sizeof enc); if (!n) return; memcpy(body, enc, n); }
+  if (c->encrypted && c->key_len) { n = aes_encrypt_pkcs7(c, body, n, enc, sizeof enc); if (!n) return; memcpy(body, enc, n); }
   put_be16(frame, n); put_be16(frame + 2, 0); put_be32(frame + 4, id); memcpy(frame + 8, body, n); total = 8 + n;
   if (c->h.send) c->h.send(c->h.ctx, CL_TOUCH, frame, total);
+}
+/* the protocol's own hard key codes (CarLife table 10.6-1), not Android's KeyEvent codes: 0x1f play, 0x20 pause */
+static void send_hard_key(carlife *c, int code)
+{
+  pbuf p; pbi(&p); pbu32(&p.w, 1, (u64)code);
+  u8 frame[32], body[16], enc[16]; u32 n = (u32)p.w.n;
+  if (!code || !c->handshake_done) return;
+  memcpy(body, p.b, n);
+  if (c->encrypted && c->key_len) { u32 en = aes_encrypt_pkcs7(c, body, n, enc, sizeof enc); if (!en) return; memcpy(body, enc, en); n = en; }
+  put_be16(frame, n); put_be16(frame + 2, 0); put_be32(frame + 4, M_TOUCH_KEY); memcpy(frame + 8, body, n);
+  if (c->h.send) c->h.send(c->h.ctx, CL_TOUCH, frame, 8 + n);
 }
 void cl_key(carlife *c, int aa_key)
 {
   /* AA_KEY_*: from aa.h - map to the CarLife hard key table (0x68008) */
-  /* the protocol's own hard key codes (CarLife table 10.6-1), not Android's KeyEvent codes */
   int code = 0;
   if (aa_key == AA_KEY_PLAY_PAUSE) code = c->music_running > 0 ? 0x20 : 0x1f;   /* pause (stop) / play (start): set-state, not toggle */
   else if (aa_key == AA_KEY_NEXT) code = 0x10;
@@ -900,16 +932,35 @@ void cl_key(carlife *c, int aa_key)
   else if (aa_key == AA_KEY_PLAY) code = 0x1f;
   else if (aa_key == AA_KEY_PAUSE) code = 0x20;
   if (!code || !c->handshake_done) return;
-  if (aa_key == AA_KEY_PLAY_PAUSE) c->music_running = code == 0x1f;   /* until 0x10026 says otherwise */
-  {
-    pbuf p; pbi(&p); pbu32(&p.w, 1, (u64)code);
-    u8 frame[32], body[16], enc[16]; u32 n = (u32)p.w.n;
-    memcpy(body, p.b, n);
-    if (c->encrypted && c->key_len) { u32 en = aes_encrypt_pkcs7(c->key, c->key_len, body, n, enc, sizeof enc); if (!en) return; memcpy(body, enc, en); n = en; }
-    put_be16(frame, n); put_be16(frame + 2, 0); put_be32(frame + 4, M_TOUCH_KEY); memcpy(frame + 8, body, n);
-    if (c->h.send) c->h.send(c->h.ctx, CL_TOUCH, frame, 8 + n);
+  if (aa_key == AA_KEY_PLAY_PAUSE || aa_key == AA_KEY_PLAY || aa_key == AA_KEY_PAUSE) {
+    c->paused_by_car = 0;                               /* the user said it, not the car */
+    set_music(c, code == 0x1f);                         /* until 0x10026 says otherwise */
   }
+  send_hard_key(c, code);
 }
+/* The car took its sound away: the phone is told to pause (hard key 0x20, set-state), so that it does not play on unheard.
+ * 1: the phone was told, 0: it was not playing anyway, or the link is not up. */
+int cl_pause(carlife *c)
+{
+  if (!c || !c->handshake_done || c->music_running <= 0) return 0;
+  c->paused_by_car = 1;
+  set_music(c, 0);
+  send_hard_key(c, 0x20);
+  c_log(c, 1, "[cl] the car took its sound: the phone is told to pause");
+  return 1;
+}
+/* The car's sound is ours again: if the car had paused the phone, tell it to play (hard key 0x1f, set-state).
+ * 1: the phone was told, 0: the car had not paused it. */
+int cl_play(carlife *c)
+{
+  if (!c || !c->handshake_done || !c->paused_by_car) return 0;
+  c->paused_by_car = 0;
+  set_music(c, 1);
+  send_hard_key(c, 0x1f);
+  c_log(c, 1, "[cl] the car's sound is ours again: the phone is told to play");
+  return 1;
+}
+int cl_playing(const carlife *c) { return c ? c->music_running > 0 : 0; }
 void cl_video_again(carlife *c)
 {
   if (!c || !c->handshake_done) return;

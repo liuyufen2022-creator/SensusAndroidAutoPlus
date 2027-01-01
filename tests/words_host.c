@@ -14,6 +14,10 @@ __declspec(dllimport) void *__stdcall GetProcAddress(void *, const char *);
 __declspec(dllimport) int __stdcall SetDllDirectoryA(const char *);
 
 static const char *lacks = "";
+const wchar_t *g_app = L"app\\";                        /* and none of the Japanese letters there: what is missing is for the unit's Qt */
+int t_name(wchar_t *to, const wchar_t *f, ...) { (void)f; to[0] = 0; return 0; }
+void *t_read(const wchar_t *name, DWORD *size) { (void)name; *size = 0; return 0; }
+void t_free(void *p) { free(p); }
 void log_line(int level, const char *f, ...) { char t[400]; va_list ap; (void)level; va_start(ap, f); fmt_v(t, sizeof t, f, ap); va_end(ap); printf("log %s\n", t); }
 HANDLE dll_load(const char *name) { return LoadLibraryA(name); }
 void *dll_function(HANDLE dll, const char *name)

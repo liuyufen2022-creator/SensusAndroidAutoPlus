@@ -46,11 +46,62 @@ static u32 slot_in, slot_out, slots_full;
 static u8 *picture[3];
 static u32 picture_room;
 static int pic_w, pic_h, newest = -1, showing = -1, is_fresh, picture_mode;
+/* Which rows of a picture are other than in the one before it: most of what a phone shows stands still, and giving a whole picture to OpenGL
+ * is the slowest step there is (seen in a car: more than 25 ms for two of five pictures of 944x1080). Every picture has a number; for the
+ * last eight the rows are kept, so that a screen that missed some still knows what to take. */
+static u32 seq_now, pic_seq[3], rows_from;             /* rows_from: no rows are known for this picture or older ones */
+static struct { u32 seq; int top, bottom; } rows_of[8];
+static u32 passed;                                     /* pictures that were not taken over, as a newer one waited already */
 static volatile int taking;                            /* the picture thread has a buffer of the decoder in its hands */
+
+/* ---- how long a picture is on its way through the unit: measured at every step and written to the log, so that nobody has to guess ----
+ * A picture is known again where it comes out of the decoder by the time it was given with. All of it under lk. */
+typedef struct { u32 key, came, given, out, kept, touch, draw, drawn; } way;
+static way lag_in[16], lag_now, pic_way[3], on_way;
+static u32 lag_n, last_came, touched_at, answer_to, answer_came;      /* answer: the finger, and when the picture after it came. Kept until a picture is drawn, which may be a later one */
+static int on_way_set;
+static u32 lag_key(u32 ts) { return ts * 1000u; }      /* the lower half of the time in microseconds, as the decoder gets it */
+void video_touched(void)                               /* a finger has come down. Does the picture stand still, then the phone's next one is its answer */
+{
+  u32 t = GetTickCount();
+  lock_in(&lk); touched_at = t - last_came > 150 ? t | 1 : 0; lock_out(&lk);
+}
+void video_drawn(u32 from, u32 to)                     /* the drawing thread, after video_take: that picture was given to OpenGL between these two */
+{
+  lock_in(&lk);
+  if (showing >= 0) { on_way = pic_way[showing]; on_way.draw = from; on_way.drawn = to; on_way.touch = answer_to; on_way.key = answer_came; answer_to = 0; on_way_set = 1; }
+  lock_out(&lk);
+}
+void video_swapped(void)                               /* the window's thread: what was drawn is on the screen now */
+{
+  static u32 sum[7], most[7], n, known, lines;
+  way w;
+  u32 t = GetTickCount(), step[7];
+  lock_in(&lk); int set = on_way_set; w = on_way; on_way_set = 0; lock_out(&lk);
+  if (!set) return;
+  step[0] = w.came ? w.given - w.came : 0; step[1] = w.came ? w.out - w.given : 0; step[2] = w.kept - w.out; step[3] = w.draw - w.kept; step[4] = w.drawn - w.draw; step[5] = t - w.drawn;
+  step[6] = w.came ? t - w.came : 0;
+  for (int i = 0; i < 7; i++) { if ((int)step[i] < 0) step[i] = 0; sum[i] += step[i]; if (step[i] > most[i]) most[i] = step[i]; }
+  if (w.came) known++;
+  if (w.touch && (lines++ < 40 || lines % 10 == 0))
+    LOG("[lag] a finger on a still picture: the phone's next picture came %u ms later, and was on the screen %u ms after that", w.key - (w.touch & ~1u), t - w.key);
+  if (++n < 300) return;
+  u32 k = known ? known : 1;
+  LOG("[lag] 300 pictures, ms on average/at most: waiting for the decoder %u/%u, in the decoder %u/%u, taken over %u/%u, until Qt draws %u/%u, OpenGL %u/%u, to the screen %u/%u; all of it, from the phone's bytes to the screen, %u/%u (%u known again)",
+      sum[0] / k, most[0], sum[1] / k, most[1], sum[2] / 300, most[2], sum[3] / 300, most[3], sum[4] / 300, most[4], sum[5] / 300, most[5], sum[6] / k, most[6], known);
+  memset(sum, 0, sizeof sum); memset(most, 0, sizeof most); n = known = 0;
+}
 
 void video_push(const u8 *p, u32 n, u32 ts, int config)
 {
   lock_in(&lk);
+  if (!config) {
+    way *w = &lag_in[lag_n++ % 16];
+    memset(w, 0, sizeof *w);
+    w->key = lag_key(ts); w->came = last_came = GetTickCount(); if (!w->came) w->came = last_came = 1;
+    if (touched_at && w->came - touched_at < 2000) w->touch = touched_at;
+    touched_at = 0;
+  }
   if (slot_in - slot_out >= SLOTS || !wanted) {
     if (slots_full++ < 5) LOGE("[video] a picture is lost: %s", wanted ? "the decoder does not keep up" : "nothing is started");
     lock_out(&lk);
@@ -271,11 +322,14 @@ static int give(const u8 *a, u32 an, const u8 *b, u32 bn, u32 ts)
 {
   u32 at = 0, all = an + bn;
   u64 us = (u64)ts * 1000u;
+  way w = { 0 };
+  lock_in(&lk); for (int i = 0; i < 16; i++) if (lag_in[i].came && lag_in[i].key == (u32)us && !lag_in[i].given) { lag_in[i].given = GetTickCount(); w = lag_in[i]; } lock_out(&lk);
   if (other) { if (!give_other(a, an, b, bn)) return 0; fed++; fed_bytes += all; return 1; }
-  if (plane) { if (an) graph30_give(a, an); graph30_give(b, bn); fed++; fed_bytes += all; return 1; }
+  if (plane) { if (an) graph30_give(a, an); if (w.came) graph30_when(w.came, ts, w.touch); graph30_give(b, bn); fed++; fed_bytes += all; return 1; }
   while (at < all) {
     omx_buffer *q = free_input();
     if (!q) return 0;
+    if (!q->room || !q->data) { lock_in(&lk); in_free[in_put++ % MOST] = q; lock_out(&lk); LOGE("[video] a buffer of the decoder has no room"); return 0; }      /* or this would go round for ever */
     u32 n = 0;
     while (n < q->room && at < all) {
       const u8 *from = at < an ? a + at : b + (at - an);
@@ -327,6 +381,7 @@ void video_check(void)
   marker(w);
   if (!ihu_file_exists(w)) return;
   hold = marked = 1;
+  session_720("the last run ended while the decoder was starting");
   LOGE("[video] the last run ended while the decoder was starting: it is left alone until \"Try anyway\" is pressed");
 }
 void video_dare(void) { LOG("[video] the user wants the decoder all the same"); hold = 0; }
@@ -339,11 +394,13 @@ enum { AGAIN = 3, WORKED = 300 };
 static u32 pause;
 static int plane_fails(int *tries, u32 shown)
 {
-  if (shown >= WORKED) *tries = 0;
+  static int large;                                    /* 1080 lines have worked since the start: what fails later has another cause, so all tries are for them */
+  if (shown >= WORKED) { *tries = 0; if (now.h == 1080) large = 1; }
   pause = shown >= WORKED ? 500 : 2000;
   LOGE("[video] the unit's filters: %s", graph30_error());
   if (plane) shut(); else graph30_close();
   mark(0);
+  if (now.h == 1080 && *tries >= (large ? AGAIN : 1) && session_720("the unit's filters do not do it")) { usb_retry(); return -5; }      /* the phone is asked once more, at 720 */
   if ((*tries)++ < AGAIN) { LOG("[video] all of it is let go after %u pictures; try %d in %u ms", shown, *tries, pause); return -4; }
   LOGE("[video] the last try failed as well: no picture until the phone is plugged in again");
   ui_video_bad(3);
@@ -472,20 +529,44 @@ static void keep_from(const u8 *y, const u8 *uv, u32 row, void *(*copy)(void *, 
   }
   lock_in(&lk);
   for (to = 0; to == newest || to == showing; to++) ;
+  int before = newest, same = before >= 0 && pic_w == (int)w && pic_h == (int)h;
   lock_out(&lk);
   y += row * (u32)now.y + (u32)now.x; uv += row * (u32)(now.y / 2) + (u32)now.x;
   u8 *o = picture[to];
   for (u32 i = 0; i < h; i++, y += row, o += w) copy(o, y, w);
   for (u32 i = 0; i < h / 2; i++, uv += row, o += w) copy(o, uv, w);
+  int top = 0, bottom = (int)h;                        /* the rows that differ from the picture before: from the first to the last, in rows of brightness */
+  if (same) {
+    const u8 *a = picture[to], *b = picture[before], *ac = a + w * h, *bc = b + w * h;
+    u32 half = h / 2, t = 0, tc = 0, e = h, ec = half;
+    while (t < h && !memcmp(a + t * w, b + t * w, w)) t++;
+    while (tc < half && tc * 2 < t && !memcmp(ac + tc * w, bc + tc * w, w)) tc++;      /* the colours no further than where the brightness differs */
+    if (tc * 2 < t) t = tc * 2;
+    if (t < h) {
+      while (e > t && !memcmp(a + (e - 1) * w, b + (e - 1) * w, w)) e--;
+      while (ec > e / 2 && !memcmp(ac + (ec - 1) * w, bc + (ec - 1) * w, w)) ec--;
+      if (ec * 2 > e) e = ec * 2;
+      top = (int)t; bottom = (int)e;
+    } else if (tc < half) {                            /* only colours differ */
+      while (ec > tc && !memcmp(ac + (ec - 1) * w, bc + (ec - 1) * w, w)) ec--;
+      top = (int)(tc * 2); bottom = (int)(ec * 2);
+    } else top = bottom = 0;                           /* the same picture again */
+  }
   lock_in(&lk);
+  int follows = same && newest == before;              /* nobody has put the pictures aside meanwhile */
   pic_w = (int)w; pic_h = (int)h; newest = to; is_fresh = 1;
+  pic_seq[to] = ++seq_now;
+  if (!lag_now.out) lag_now.out = t;                   /* the 3.0's ways: not followed through the decoder */
+  pic_way[to] = lag_now; pic_way[to].kept = GetTickCount(); memset(&lag_now, 0, sizeof lag_now);
+  rows_of[seq_now % 8].seq = seq_now; rows_of[seq_now % 8].top = follows ? top : 0; rows_of[seq_now % 8].bottom = follows ? bottom : (int)h;
+  if (!follows) rows_from = seq_now;
   lock_out(&lk);
   video_pictures++;
   t = GetTickCount() - t;
   if (t > most) most = t;
   sum += t;
   if (t > 15) slow++;
-  if (++count == 300) { LOGD("[video] taking a picture over: %u ms on average, %u at most, %u of 300 over 15 ms", sum / 300, most, slow); count = sum = most = slow = 0; }
+  if (++count == 300) { LOGD("[video] taking a picture over: %u ms on average, %u at most, %u of 300 over 15 ms; %u passed over for a newer one", sum / 300, most, slow, passed); count = sum = most = slow = 0; passed = 0; }
 }
 
 static void keep(const omx_buffer *b)
@@ -542,12 +623,22 @@ static DWORD taker(void *unused)
       omx *d = 0;
       lock_in(&lk);
       if (!picture_mode) { out_got = out_put; taking = 0; }
-      else if (out_got != out_put) { b = out_full[out_got++ % 64]; d = dec; taking = b && d; }
+      else if (out_got != out_put) {
+        b = out_full[out_got++ % 64]; d = dec; taking = b && d;
+        memset(&lag_now, 0, sizeof lag_now);
+        int at = -1;                                   /* by its time, or, from a decoder that does not give the time back, the one that has been inside the longest */
+        if (b) for (int i = 0; i < 16; i++) if (lag_in[i].came && lag_in[i].given && lag_in[i].key == b->time_lo) at = i;
+        if (b && at < 0) for (u32 i = lag_n - 16; i != lag_n && at < 0; i++) if (lag_in[i % 16].came && lag_in[i % 16].given) at = (int)(i % 16);
+        if (at >= 0) { lag_now = lag_in[at]; lag_in[at].came = 0; if (lag_now.touch) { answer_to = lag_now.touch; answer_came = lag_now.came; } }
+        lag_now.out = GetTickCount();
+      }
+      int newer = picture_mode && out_got != out_put;   /* another has come out already: this one would only be shown late */
       lock_out(&lk);
       if (!b) break;
       if (!d) continue;
-      if (b->filled) {
-        if (!ready_told) { ready_told = 1; LOG("[video] the first picture has come out: %u bytes, flags %x, brightness of its middle %u", b->filled, b->flags, b->data[b->offset + port[1][14] * (u32)(now.h / 2) + (u32)now.w / 2]); }
+      if (b->filled && newer && ready_told) { passed++; video_pictures++; }
+      else if (b->filled) {
+        if (!ready_told) { ready_told = 1; LOG("[video] the first picture has come out: %u bytes, flags %x, brightness of its middle %u", b->filled, b->flags, b->data && port[1][14] * (u32)(now.h / 2) + (u32)now.w / 2 < b->filled ? b->data[b->offset + port[1][14] * (u32)(now.h / 2) + (u32)now.w / 2] : 0); }
         broken = 0;                                    /* it copes */
         keep(b);
       } else LOGD("[video] an empty buffer has come out, flags %x", b->flags);
@@ -575,6 +666,28 @@ const u8 *video_take(const u8 **uv, int *w, int *h, int *fresh)
   return r;
 }
 
+/* for the drawing thread, after video_take: the number of the picture it was given, and which of its rows differ from the picture with the
+ * number `have`. 1: rows top to bottom - 1 (none if they are equal); 0: not known, take all of it */
+int video_rows(u32 have, u32 *is, int *top, int *bottom)
+{
+  int known = 0;
+  lock_in(&lk);
+  u32 n = showing >= 0 ? pic_seq[showing] : 0;
+  *is = n; *top = 0; *bottom = pic_h;
+  if (n && have == n) { *top = *bottom = 0; known = 1; }
+  else if (n && have && have < n && n - have < 8 && have >= rows_from) {
+    int t = pic_h, b = 0;
+    known = 1;
+    for (u32 s = have + 1; s <= n && known; s++) {
+      if (rows_of[s % 8].seq != s) known = 0;
+      else if (rows_of[s % 8].top < rows_of[s % 8].bottom) { if (rows_of[s % 8].top < t) t = rows_of[s % 8].top; if (rows_of[s % 8].bottom > b) b = rows_of[s % 8].bottom; }
+    }
+    if (known) { if (t < b) { *top = t; *bottom = b; } else *top = *bottom = 0; }
+  }
+  lock_out(&lk);
+  return known;
+}
+
 int video_brightest(int from, int to)
 {
   int most = -1;
@@ -583,6 +696,24 @@ int video_brightest(int from, int to)
   if (newest >= 0 && from >= 0 && to <= pic_h) for (int y = from; y < to; y += 6) for (int x = 3; x < pic_w; x += 6) { int l = picture[newest][y * pic_w + x]; if (l > most) most = l; }
   lock_out(&lk);
   return most;
+}
+
+int video_dark(int to, int *band)
+{
+  int dark = 0, all = 0, rows = 0, run = 0, longest = 0;
+  *band = 0;
+  if (!work) return -1;
+  lock_in(&lk);
+  if (newest >= 0 && to <= pic_h) for (int y = 4; y < to; y += 12) {
+    int here = 0, of = 0;
+    for (int x = 5; x < pic_w; x += 12) { of++; here += picture[newest][y * pic_w + x] <= 20; }
+    all += of; dark += here; rows++;
+    run = here * 5 >= of * 4 ? run + 1 : 0;            /* four fifths of it: the speed may stand on it */
+    if (run > longest) longest = run;
+  }
+  lock_out(&lk);
+  if (rows) *band = longest * 100 / rows;
+  return all ? dark * 100 / all : -1;
 }
 
 static void threads(void)

@@ -57,8 +57,11 @@ static void take_turn_picture(void)
   if (h != INVALID_HANDLE_VALUE) { WriteFile(h, b, n, &put, 0); CloseHandle(h); }
   if (put == n) { for (int i = 0; i < 299 && w[i]; i++) { turn_file[i] = (char)w[i]; turn_file[i + 1] = 0; } }
   if (told++ < 6) {                                    /* the first few in the log, to be looked at: what such a picture is like is not known yet */
-    LOG("[dim] the navigation app's picture of a turn, %u bytes, written: %d. It follows in hexadecimal, 48 bytes a line", n, put == n);
-    for (u32 i = 0; i < n && i < 24000; i += 48) { char x[100]; u32 k = n - i < 48 ? n - i : 48; for (u32 j = 0; j < k; j++) fmt(x + 2 * j, 3, "%02x", b[i + j]); LOG("[dim] png %s", x); }
+    char x[100]; u32 k = n < 24 ? n : 24;              /* how it begins says what kind of picture it is; all of it filled the log */
+    for (u32 j = 0; j < k; j++) fmt(x + 2 * j, 3, "%02x", b[j]);
+    x[2 * k] = 0;
+    LOG("[dim] the navigation app's picture of a turn, %u bytes, written: %d", n, put == n);
+    LOG("[dim] png %s", x);
   }
   ihu_free(b);
 }
@@ -176,7 +179,7 @@ u32 dim_art(u32 *to, u32 have)
 {
   lock_in(&lk);
   u32 now = art_number;
-  if (now && now != have) memcpy(to, art, sizeof art);
+  if (to && now && now != have) memcpy(to, art, sizeof art);
   lock_out(&lk);
   return now;
 }
@@ -297,8 +300,8 @@ static const char *lanes_picture(int sign, const wchar_t *file, const char *t, i
 /* ---- what is to be seen ---- */
 typedef struct { char line[4][170], picture[300]; int far; } view;      /* far: the first line says how far it is */
 
-static const char *const words[AA_SIGNS] = { "", "直行", "左转", "右转", "稍左转", "稍右转", "急左转", "急右转", "左侧掉头", "右侧掉头",
-  "靠左行驶", "靠右行驶", "并线", "环岛", "环岛", "轮渡", "到达" };
+static const char *const words[AA_SIGNS] = { "", "Straight on", "Left", "Right", "Slight left", "Slight right", "Sharp left", "Sharp right", "U-turn left", "U-turn right",
+  "Keep left", "Keep right", "Merge", "Roundabout", "Roundabout", "Ferry", "Arriving" };
 
 static int wanted(view *v, const ui_state *u)          /* 1: the turn, 2: the song, 3: the map, 0: nothing */
 {
@@ -308,10 +311,10 @@ static int wanted(view *v, const ui_state *u)          /* 1: the turn, 2: the so
   int map = g_set.map && map_file[0];
   if (g_set.display == 2 && u->guiding) {
     int sign = u->sign > 0 && u->sign < AA_SIGNS ? u->sign : 0;      /* 0: the phone does not say which, and a wrong arrow is worse than none */
-    const char *word = words[sign];
-    char exit[20] = "";
-    if (u->exit > 0) fmt(exit, sizeof exit, "，出口 %d", u->exit);
-    fmt(v->line[0], sizeof v->line[0], "%s%s%s%s", word, word[0] ? exit : "", word[0] && u->distance[0] ? "，" : "", u->distance);
+    const char *word = tr(words[sign]);
+    char exit[60] = "";
+    if (u->exit > 0) { memcpy(exit, ", ", 2); fmt(exit + 2, sizeof exit - 2, tr("exit %d"), u->exit); }
+    fmt(v->line[0], sizeof v->line[0], "%s%s%s%s", word, word[0] ? exit : "", word[0] && u->distance[0] ? ", " : "", u->distance);
     v->far = u->distance[0] != 0;
     fmt(v->line[1], sizeof v->line[1], "%s", u->turn);
     fmt(v->line[2], sizeof v->line[2], "%s", u->artist);

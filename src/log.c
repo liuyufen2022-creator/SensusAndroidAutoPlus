@@ -110,6 +110,8 @@ static void to_disk(void)
   }
 }
 
+volatile u32 settings_taken;
+
 /* what the user may put on the stick for us, in the folder AAProdigy: settings.txt, and the certificate with its key */
 static int fetch(const wchar_t *stick, const wchar_t *name, const wchar_t *as)
 {
@@ -123,6 +125,7 @@ static int fetch(const wchar_t *stick, const wchar_t *name, const wchar_t *as)
     LOG("[stick] %d settings understood", settings_text(b, n));
     ihu_free(b);
     settings_save();
+    settings_taken++;                                  /* the page, which may be up already, shows them */
     return 1;
   }
   wsprintfW(w, L"%s%s", g_data, as);

@@ -3,7 +3,7 @@
 would (src/shell.cpp), so that the page shows the new value, and every command is printed.
 
     pip install PySide6
-    python tests/preview.py            (Settings is the middle button of the bar at the bottom; Advanced is at its top right)"""
+    python tests/preview.py            (Settings is the middle button of the bar at the bottom, with a page for each display; Advanced is at its top right)"""
 import os
 import sys
 from PySide6.QtCore import QUrl
@@ -27,7 +27,7 @@ if root is None: sys.exit("\n".join(e.toString() for e in view.errors()))
 for n, v in dict(version="preview", head="连接你的手机", detail="这是页面单独在 PC 上的样子：什么也没有连接。", lines="[preview] the page alone", identity=1,
                  safeX=10, safeY=56, safeWidth=748, safeHeight=856, freeY=56, layoutState=4, viewX=10, viewY=56, viewWidth=748, viewHeight=856).items(): root.setProperty(n, v)
 
-SETS = {3: "resolution", 4: "fps", 6: "night0", 16: "cardTransparency", 17: "picturesAhead", 18: "mapArea", 22: "voiceSource", 23: "voiceVolume", 24: "turnPictures", 25: "turnCard", 26: "mapSong"}      # the command, and the property the program sets after it
+SETS = {3: "resolution", 4: "fps", 6: "night0", 12: "map", 16: "transparency", 17: "picturesAhead", 18: "mapArea", 22: "voiceSource", 23: "voiceVolume", 24: "turnPictures", 25: "turnCard", 26: "mapSong", 27: "songAlone", 28: "carPosition", 29: "hudGuidance", 30: "mapZoom", 35: "keepRadio", 36: "carAudio", 37: "micClaim"}      # the command, and the property the program sets after it
 
 
 def command(what, v):

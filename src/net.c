@@ -5,13 +5,15 @@
  * gateway; a connectivity module between the two hides the phone, and then the unit finds it two hops out. For any other network the
  * phone's address can be given in settings.txt (phone_address).
  *
- * The start that a phone does by itself needs a service of its own in the car's Bluetooth. This unit registers its Bluetooth services
- * in one go for the whole car, so that is left alone. */
+ * The start that a phone does by itself needs a service of its own in the car's Bluetooth: service/wireless.c has it. A phone it has met
+ * joins the car's hotspot and connects to us, see net_guest at the end. */
 #include "unit.h"
+#include "together.h"
 
 #define PORT 5277
 #define FIONBIO 0x8004667Eu
 #define NONE 0xFFFFFFFFu
+#define MODULE 0x012012C6u                             /* 198.18.32.1, in the network's order */
 typedef struct { u32 count, s[64]; } set;
 typedef struct { WORD family, port; u32 ip; u32 zero[2]; } address;
 typedef struct { u8 ttl, tos, flags, len; u8 *opts; } ip_opt;    /* IP_OPTION_INFORMATION for IcmpSendEcho; only the ttl is set */
@@ -21,12 +23,12 @@ static struct {
   u32 (*socket)(int, int, int);
   int (*connect)(u32, const void *, int), (*send)(u32, const void *, int, int), (*recv)(u32, void *, int, int), (*close)(u32);
   int (*select)(int, set *, set *, set *, const long *), (*ioctl)(u32, long, u32 *), (*option)(u32, int, int, const void *, int), (*get_option)(u32, int, int, void *, int *);
-  int (*bind)(u32, const void *, int), (*listen)(u32, int), (*accept)(u32, void *, int *);
-  int (*sendto)(u32, const void *, int, int, const void *, int), (*recvfrom)(u32, void *, int, int, void *, int *);
   DWORD (*adapters)(void *, DWORD *);
   HANDLE (*icmp_open)(void);
   DWORD (*icmp_echo)(HANDLE, u32, void *, WORD, void *, void *, DWORD, DWORD);
   int (*icmp_close)(HANDLE);
+  int (*bind)(u32, const void *, int), (*listen)(u32, int);
+  u32 (*accept)(u32, void *, int *);
 } n;
 static volatile u32 sock = NONE;
 static volatile int sock_users;
@@ -50,10 +52,9 @@ static void load(void)
   n.startup = dll_function(w, "WSAStartup"); n.error = dll_function(w, "WSAGetLastError"); n.socket = dll_function(w, "socket"); n.connect = dll_function(w, "connect");
   n.send = dll_function(w, "send"); n.recv = dll_function(w, "recv"); n.close = dll_function(w, "closesocket"); n.select = dll_function(w, "select");
   n.ioctl = dll_function(w, "ioctlsocket"); n.option = dll_function(w, "setsockopt"); n.get_option = dll_function(w, "getsockopt");
-  n.bind = dll_function(w, "bind"); n.listen = dll_function(w, "listen"); n.accept = dll_function(w, "accept");
-  n.sendto = dll_function(w, "sendto"); n.recvfrom = dll_function(w, "recvfrom");
   n.adapters = dll_function(i, "GetAdaptersInfo");
   n.icmp_open = dll_function(i, "IcmpCreateFile"); n.icmp_echo = dll_function(i, "IcmpSendEcho"); n.icmp_close = dll_function(i, "IcmpCloseHandle");
+  n.bind = dll_function(w, "bind"); n.listen = dll_function(w, "listen"); n.accept = dll_function(w, "accept");
   if (!n.startup || !n.error || !n.socket || !n.connect || !n.send || !n.recv || !n.close || !n.select || !n.ioctl || !n.option || !n.get_option) return;
   int e = n.startup(0x0202, data);
   LOG("[net] the network is ready: %d (0 is good)", e);
@@ -101,8 +102,8 @@ static int gateways(u32 *ip, int most)
 
 static const char *meaning(int e)
 {
-  return e == 10061 ? "被拒绝：手机在，但它的车机服务器没启动" : e == 10060 || e == -2 ? "没有应答" : e == 10013 ? "车机的防火墙不允许"
-       : e == 10050 || e == 10051 || e == 10065 ? "过不去" : "失败";
+  return e == 10061 ? "refused: the phone is there, but its head unit server is not started" : e == 10060 || e == -2 ? "no answer" : e == 10013 ? "this unit's firewall does not permit it"
+       : e == 10050 || e == 10051 || e == 10065 ? "no way there" : "failed";
 }
 
 static int ready_to(u32 s, int write, u32 ms)          /* 1 ready, 0 not yet, -1 error */
@@ -113,9 +114,16 @@ static int ready_to(u32 s, int write, u32 ms)          /* 1 ready, 0 not yet, -1
   return r < 0 || (r && !a.count) ? -1 : r > 0;
 }
 
-static u32 try_port(u32 ip, int port, u32 ms, int *why)
+static void quick(u32 s)
 {
-  address a = { 2, (WORD)((port >> 8) | ((port & 255) << 8)), ip, { 0, 0 } };
+  int one = 1, room = 256 * 1024;
+  n.option(s, 6, 1, &one, 4);                          /* TCP_NODELAY: a touch must not wait for more */
+  n.option(s, 0xFFFF, 0x1002, &room, 4);               /* SO_RCVBUF */
+}
+
+static u32 try_to(u32 ip, int port, u32 ms, int *why)
+{
+  address a = { 2, (WORD)(port >> 8 | (port & 255) << 8), ip, { 0, 0 } };
   u32 on = 1;
   u32 s = n.socket(2, 1, 6);
   *why = 0;
@@ -130,12 +138,9 @@ static u32 try_port(u32 ip, int port, u32 ms, int *why)
     }
   }
   if (*why) { n.close(s); return NONE; }
-  int one = 1, room = 256 * 1024;
-  n.option(s, 6, 1, &one, 4);                          /* TCP_NODELAY: a touch must not wait for more */
-  n.option(s, 0xFFFF, 0x1002, &room, 4);               /* SO_RCVBUF */
+  quick(s);
   return s;                                            /* it stays non-blocking */
 }
-static u32 try_to(u32 ip, u32 ms, int *why) { return try_port(ip, PORT, ms, why); }
 
 /* The unit's firewall stops an app's connections with 10013. The rule of firewall.c should do for one inside the Wi-Fi network.
  * If it does not, the address is registered with the unit's framework as well: first in the form that is known to work, then with
@@ -148,12 +153,12 @@ static u32 open_to(u32 ip, u32 ms, int *why)
   char host[40];
   firewall_permit(PORT);
   if (way_ip != ip) way = 0;
-  u32 s = try_to(ip, ms, why);
+  u32 s = try_to(ip, PORT, ms, why);
   for (int i = 1; s == NONE && *why == 10013 && i <= 2; i++) {
     if (way) i = way;                                  /* it was given back meanwhile: the same once more */
     fmt(host, sizeof host, i == 1 ? "%d.%d.%d.%d" : "%d.%d.%d.%d:5277", p[0], p[1], p[2], p[3]);
     LOG("[net] the unit's firewall refuses: registering the phone's address, way %d", i);
-    if (permit_ask(host)) s = try_to(ip, ms, why);
+    if (permit_ask(host)) s = try_to(ip, PORT, ms, why);
     if (s != NONE || *why != 10013) { way = i; way_ip = ip; LOG("[net] way %d has opened it", i); }
     else if (way) { way = 0; break; }
   }
@@ -212,7 +217,7 @@ int net_find(char *text, int cap)
   if (g_set.phone_address[0]) {
     u32 a;
     if (parse(g_set.phone_address, &a)) count = add_ip(ip, count, room, a);
-    else { fmt(text, cap, "settings 里的 phone_address 不是一个地址。"); return 0; }
+    else { fmt(text, cap, "phone_address in the settings is not an address."); return 0; }
   }
   gw = gateways(gate, (int)(sizeof gate / sizeof *gate));
   for (int i = 0; i < gw; i++) if (is_internal(gate[i])) internal = 1;
@@ -241,8 +246,8 @@ int net_find(char *text, int cap)
     if (k == 8) { k = told_at++ % 8; told_ip[k] = ip[i]; told_e[k] = 0; }
     if (told_e[k] != e) { told_e[k] = e; LOG("[net] network %d, port %d: %s, error %d", i + 1, PORT, meaning(e), e); }
     if (!text[0] || e == 10061) {
-      if (e == 10061) fmt(text, cap, "手机在 Wi-Fi 上。在手机上打开 Android Auto 的设置，菜单：Start head unit server（启动车机服务器）。");
-      else fmt(text, cap, "Wi-Fi：%s（错误 %d）。", meaning(e), e);
+      if (e == 10061) fmt(text, cap, "The phone is on the Wi-Fi. On it, open Android Auto's settings, menu: Start head unit server.");
+      else fmt(text, cap, tr("Wi-Fi: %s (error %d)."), tr(meaning(e)), e);
     }
   }
   return 0;
@@ -303,17 +308,17 @@ void net_close(void)
  * All sockets here are non-blocking. The caller keeps the descriptors and reads with cl_net_recv after cl_net_wait. */
 static u32 permit_open(u32 ip, int port, u32 ms, int *why)
 {
-  u32 s = try_port(ip, port, ms, why);
+  u32 s = try_to(ip, port, ms, why);
   if (s == NONE && *why == 10013) {                    /* the unit's firewall refuses: register the phone as with port 5277 */
     const u8 *p = (const u8 *)&ip;
     char host[48];
     firewall_permit(port);
     fmt(host, sizeof host, "%d.%d.%d.%d", p[0], p[1], p[2], p[3]);
     LOG("[net] the unit's firewall refuses port %d: registering the phone's address", port);
-    if (permit_ask(host)) s = try_port(ip, port, ms, why);
+    if (permit_ask(host)) s = try_to(ip, port, ms, why);
     if (s == NONE && *why == 10013) {
       fmt(host, sizeof host, "%d.%d.%d.%d:%d", p[0], p[1], p[2], p[3], port);
-      if (permit_ask(host)) s = try_port(ip, port, ms, why);
+      if (permit_ask(host)) s = try_to(ip, port, ms, why);
     }
   }
   return s;
@@ -379,189 +384,6 @@ int cl_net_wait(const u32 *s, int how_many, u32 *ready, int most, u32 ms)
 /* ---- discovery for CarLife ---- */
 static int probe_one(u32 ip, int *why) { int e = 0; u32 s = permit_open(ip, 7240, 700, &e); if (why) *why = e; if (s == NONE) return 0; n.close(s); return 1; }
 
-/* What the official Baidu CarLife+ app does besides listening on 7240, and what the guesses below do not cover
- * (facts from QPlay's CarlifeDiscovery.kt and Baidu's own head-unit library CarLifeVehicleLib, 2026-12):
- *   - the phone sends a one-byte beacon to UDP 7999 every two seconds; Baidu's head-unit library takes the phone's
- *     address from it (WifiConnectManager, BOARDCAST_WIFI_PORT 7999). The unit listens there and takes any packet;
- *   - the unit may ask on UDP 8999: a query containing "carlifehost" is answered with {"carlifehost":"carlife",...}.
- *     A hotspot's access point does not reliably forward broadcasts, so the ask also goes out as unicast to every
- *     address worth trying;
- *   - some phones scan the network and dial into the head unit's own ports instead of waiting to be called
- *     (MD-Lib mode). The unit listens on the phone-side ports and on the wired-side ones, and keeps what comes in
- *     for the session (cl_net_take).
- * The unit's own private networks are scanned as well: the hotspot guesses above name the networks Android usually
- * takes, and another phone's hotspot answers on one of its own. */
-#define CL_IN_N 13
-static const struct { int port, ch; } cl_in_map[CL_IN_N] = {          /* ch: the same order as CL_* in carlife.h */
-  { 7240, 0 }, { 7200, 0 }, { 8240, 1 }, { 8200, 1 }, { 9240, 2 }, { 9200, 2 },
-  { 9241, 3 }, { 9201, 3 }, { 9242, 4 }, { 9202, 4 }, { 9340, 5 }, { 9300, 5 }, { 9440, 6 },
-};
-static u32 in_lis[CL_IN_N], in_acc[CL_IN_N];
-static u32 in_ip;                                      /* the address a dialled-in phone came from */
-static int in_on;
-
-static address mk_addr(int port, u32 ip)
-{
-  address a;
-  a.family = 2; a.port = (WORD)((port >> 8) | ((port & 255) << 8)); a.ip = ip; a.zero[0] = 0; a.zero[1] = 0;
-  return a;
-}
-static u32 udp_bind(int port)
-{
-  if (!n.bind) return NONE;
-  u32 s = n.socket(2, 2, 17);
-  if (s == NONE) return NONE;
-  int on = 1;
-  n.option(s, 0xFFFF, 0x0004, &on, 4);                 /* SO_REUSEADDR: the port may be held from a round before */
-  address a = mk_addr(port, 0);
-  if (n.bind(s, &a, (int)sizeof a)) { int e = n.error(); n.close(s); LOG("[net] UDP %d does not bind: %d", port, e); return NONE; }
-  return s;
-}
-static int note_ip(u32 *ip, int *nfound, int most, u32 c)
-{
-  if (!c || *nfound >= most) return 0;
-  for (int i = 0; i < *nfound; i++) if (ip[i] == c) return 0;
-  ip[(*nfound)++] = c;
-  return 1;
-}
-/* the unit's own addresses on private networks: the network a phone's hotspot puts the unit on */
-static int own_private(u32 *ip, int most)
-{
-  static u8 b[16384];
-  DWORD size = sizeof b;
-  int count = 0;
-  if (!n.adapters || n.adapters(b, &size)) return 0;
-  for (const u8 *a = b; a && count < most; a = *(u8 *const *)(const void *)a) {
-    u32 o = 0;
-    parse((const char *)a + 0x1B0, &o);
-    if (o && is_private(o)) count = add_ip(ip, count, most, o);
-  }
-  return count;
-}
-
-/* Listens on UDP 7999 for the phone's beacon and asks on UDP 8999; the phones that announce themselves are
- * appended to found[]. Runs for ms. Returns how many were found. */
-static int cl_udp_ask(u32 *found, int *nfound, int most, const u32 *cand, int ncand)
-{
-  if (!n.bind || !n.sendto || !n.recvfrom) return *nfound;
-  u32 bs = udp_bind(7999);
-  u32 qs = udp_bind(0);
-  if (bs == NONE && qs == NONE) return *nfound;
-  static const char q[] = "{\"carlifehost\":\"carlife\",\"status\":\"query\"}";
-  u32 start = GetTickCount();
-  int asked = 0, asked2 = 0;
-  while ((int)(GetTickCount() - start) < 4000) {
-    if (qs != NONE && (!asked || (!asked2 && (int)(GetTickCount() - start) >= 2000))) {
-      if (asked) asked2 = 1; else asked = 1;
-      int bc = 1;
-      n.option(qs, 0xFFFF, 0x0020, &bc, 4);            /* SO_BROADCAST */
-      u32 tgt[24]; int nt = 0;
-      tgt[nt++] = 0xFFFFFFFFu;                          /* 255.255.255.255 */
-      u32 own[8]; int no_ = own_private(own, 8);
-      for (int i = 0; i < no_ && nt < 24; i++) tgt[nt++] = (own[i] & 0x00FFFFFFu) | (255u << 24);      /* a.b.c.255 */
-      for (int i = 0; i < ncand && nt < 24; i++) if (cand[i]) tgt[nt++] = cand[i];
-      for (int i = 0; i < nt; i++) {
-        address a = mk_addr(8999, tgt[i]);
-        n.sendto(qs, q, (int)sizeof q - 1, 0, &a, (int)sizeof a);
-      }
-      LOG("[net] the CarLife query went out to %d address(es)", nt);
-    }
-    set rd; int nd = 0;
-    if (bs != NONE) rd.s[nd++] = bs;
-    if (qs != NONE) rd.s[nd++] = qs;
-    rd.count = nd;
-    long t[2] = { 0, 500000 };
-    if (n.select(0, &rd, 0, 0, t) <= 0) continue;
-    for (u32 j = 0; j < rd.count; j++) {
-      int which = rd.s[j] == bs ? 0 : rd.s[j] == qs ? 1 : -1;      /* select may compact the set: identify by the socket */
-      if (which < 0) continue;
-      u8 buf[512];
-      address from; int fl = (int)sizeof from;
-      int k = n.recvfrom(rd.s[j], buf, (int)sizeof buf, 0, &from, &fl);
-      if (k <= 0) continue;
-      if (which == 1) {
-        int hit = 0;
-        for (int i = 0; i + 11 < k; i++) if (!memcmp(buf + i, "carlifehost", 11)) { hit = 1; break; }
-        if (!hit) continue;
-      }
-      if (note_ip(found, nfound, most, from.ip)) LOG("[net] a CarLife phone announced itself: %d.%d.%d.%d (%s)",
-        from.ip & 255, from.ip >> 8 & 255, from.ip >> 16 & 255, from.ip >> 24 & 255, which == 0 ? "beacon 7999" : "query 8999");
-    }
-    if (*nfound >= most) break;
-  }
-  if (bs != NONE) n.close(bs);
-  if (qs != NONE) n.close(qs);
-  return *nfound;
-}
-
-/* Listens on the unit's own ports for a phone that dials in (MD-Lib mode). The connections are kept for the
- * session; cl_net_take hands them over. */
-static void cl_in_start(void)
-{
-  static int init;
-  if (!init) { init = 1; for (int i = 0; i < CL_IN_N; i++) { in_lis[i] = NONE; in_acc[i] = NONE; } }
-  if (in_on || !n.bind || !n.listen || !n.accept) return;
-  in_on = 1;
-  int up = 0;
-  for (int i = 0; i < CL_IN_N; i++) {
-    u32 s = n.socket(2, 1, 6);
-    if (s == NONE) continue;
-    int on = 1;
-    n.option(s, 0xFFFF, 0x0004, &on, 4);
-    address a = mk_addr(cl_in_map[i].port, 0);
-    if (n.bind(s, &a, (int)sizeof a) || n.listen(s, 1)) { int e = n.error(); n.close(s); LOG("[net] the unit's port %d does not listen: %d", cl_in_map[i].port, e); continue; }
-    in_lis[i] = s; up++;
-  }
-  LOG("[net] the unit listens on its own ports for a CarLife phone that dials in (%d up)", up);
-}
-static void cl_in_poll(void)                            /* takes whatever the phone connected with */
-{
-  if (!in_on || !n.accept) return;
-  unsigned done = 0;
-  for (int round = 0; round < 8 && done != (1u << CL_IN_N) - 1; round++) {
-    set rd; int idx[CL_IN_N]; int nd = 0;
-    for (int i = 0; i < CL_IN_N; i++) if (((done >> i) & 1) == 0 && in_lis[i] != NONE && in_acc[i] == NONE) { idx[nd] = i; rd.s[nd++] = in_lis[i]; }
-    rd.count = nd;
-    if (!nd) break;
-    long t[2] = { 0, 0 };
-    int r = n.select(0, &rd, 0, 0, t);
-    if (r <= 0) break;
-    for (int j = 0; j < r && j < nd; j++) {
-      u32 s = rd.s[j];
-      for (int i = 0; i < nd; i++) {
-        if (idx[i] >= CL_IN_N || in_lis[idx[i]] != s || ((done >> idx[i]) & 1)) continue;
-        done |= 1u << idx[i];
-        address from; int fl = (int)sizeof from;
-        u32 a = n.accept(s, &from, &fl);
-        if (a == NONE) continue;
-        int one = 1, room = 256 * 1024;
-        n.option(a, 6, 1, &one, 4);
-        n.option(a, 0xFFFF, 0x1002, &room, 4);
-        in_acc[idx[i]] = a;
-        if (!in_ip) { in_ip = from.ip; LOG("[net] a CarLife phone dialled in from %d.%d.%d.%d on port %d", from.ip & 255, from.ip >> 8 & 255, from.ip >> 16 & 255, from.ip >> 24 & 255, cl_in_map[idx[i]].port); }
-        break;
-      }
-    }
-  }
-}
-u32 cl_net_take(int ch)                                 /* a connection the phone made on this channel; 0xFFFFFFFF when there is none */
-{
-  if (!in_on) return NONE;
-  for (int i = 0; i < CL_IN_N; i++) if (cl_in_map[i].ch == ch && in_acc[i] != NONE) { u32 s = in_acc[i]; in_acc[i] = NONE; return s; }
-  return NONE;
-}
-void cl_in_drop(void)                                   /* the connections left over from a round before */
-{
-  if (!in_on) return;
-  for (int i = 0; i < CL_IN_N; i++) if (in_acc[i] != NONE) { n.close(in_acc[i]); in_acc[i] = NONE; }
-}
-void cl_in_stop(void)
-{
-  cl_in_drop();
-  for (int i = 0; i < CL_IN_N; i++) if (in_lis[i] != NONE) { n.close(in_lis[i]); in_lis[i] = NONE; }
-  in_on = 0; in_ip = 0;
-}
-
 /* parallel probes of up to 48 addresses for port 7240; 1 and *hit when one answers */
 static int probe_many(const u32 *ip, int count, u32 ms, u32 *hit)
 {
@@ -608,40 +430,35 @@ static int probe_many(const u32 *ip, int count, u32 ms, u32 *hit)
   return 0;
 }
 
-/* The /24 around an address: the last octet is the high byte of the address (parse keeps the first octet in the
- * low one), so the scan steps the high byte. It used to step the low one and so scanned a.b.c.d over a, which
- * no gateway's /24 is. */
 static int scan_subnet(u32 around, u32 *hit)
 {
-  u32 base = around & 0x00FFFFFFu;
   if (!is_private(around)) return 0;
+  u32 base = around & 0x00FFFFFFu;                     /* the address is in network order: the last number is the high byte */
   u32 batch[48];
   for (int first = 1; first <= 254; first += 48) {
     int n_ = 0;
-    for (int i = first; i <= 254 && i < first + 48; i++) batch[n_++] = base | ((u32)i << 24);
+    for (int i = first; i <= 254 && i < first + 48; i++) batch[n_++] = base | (u32)i << 24;
     if (probe_many(batch, n_, 350, hit)) return 1;
   }
   return 0;
 }
 
 /* Looks for a phone whose CarLife command port 7240 is open. 1: *ip holds it.
- * First the addresses that are known (phone_address, a phone behind the connectivity module, the gateway, one
- * that dialled in), then what the phone announces itself with (a beacon on UDP 7999, an answer on UDP 8999),
- * then a scan of the gateway's /24 and of the unit's own private networks. text is a short reason for the screen
- * when nothing was found. */
+ * First the addresses that are known (phone_address, a phone behind the connectivity module, the gateway), then a scan of
+ * the gateway's /24. text is a short reason for the screen when nothing was found. */
 int cl_net_find(u32 *ip, char *text, int cap)
 {
   static u32 told_ip[8], seen_at; static int told_e[8], told_at, traced;
-  u32 cand[16], gate[6], scan[6], found[10], disc = 0;
-  int nc = 0, ng, nscan = 0, internal = 0, tried = 0, nf = 0;
+  u32 cand[16], gate[6], scan[6], disc = 0;
+  int nc = 0, ng, nscan = 0, internal = 0, tried = 0;
   text[0] = 0;
   load();
-  if (!n.ok) { fmt(text, cap, "Wi-Fi 还没就绪。"); return 0; }
+  if (!n.ok) { fmt(text, cap, tr("Wi-Fi is not ready.")); return 0; }
   firewall_permit(7240);
   if (g_set.phone_address[0]) {
     u32 a;
     if (parse(g_set.phone_address, &a)) cand[nc++] = a;
-    else { fmt(text, cap, "settings 里的 phone_address 不是一个地址。"); return 0; }
+    else { fmt(text, cap, tr("phone_address in the settings is not an address.")); return 0; }
   }
   ng = gateways(gate, (int)(sizeof gate / sizeof *gate));
   for (int i = 0; i < ng; i++) if (is_internal(gate[i])) internal = 1;
@@ -658,13 +475,6 @@ int cl_net_find(u32 *ip, char *text, int cap)
     else for (int k = 0; k < (int)(sizeof known_phone / sizeof *known_phone) && nscan < 6; k++) { u32 c; if (parse(known_phone[k], &c)) scan[nscan++] = c; }
   }
   for (int i = 0; i < ng && nc < 16; i++) if (!is_internal(gate[i])) { cand[nc++] = gate[i]; if (nscan < 6) scan[nscan++] = gate[i]; }
-  cl_in_start();                                         /* the unit listens for a phone that dials in, from now on */
-  cl_in_poll();
-  if (in_ip && nc < 16) {
-    int dup = 0;
-    for (int i = 0; i < nc; i++) if (cand[i] == in_ip) dup = 1;
-    if (!dup) cand[nc++] = in_ip;
-  }
   for (int i = 0; i < nc; i++) {
     int e = 0;
     if (probe_one(cand[i], &e)) {
@@ -675,33 +485,162 @@ int cl_net_find(u32 *ip, char *text, int cap)
     int k = 0;
     while (k < 8 && told_ip[k] != cand[i]) k++;
     if (k == 8) { k = told_at++ % 8; told_ip[k] = cand[i]; told_e[k] = -999; }
-    if (told_e[k] != e) { told_e[k] = e; LOG("[net] CarLife, network %d, port 7240: %s, error %d", i + 1, meaning(e), e); }
-    if (e == 10061) fmt(text, cap, "手机在 Wi-Fi 上，但没有在监听 CarLife。在手机上打开 CarLife+ / Car+ / CarWith，选择到这台车的无线连接，并停在那个页面。");
-    else if (!text[0]) fmt(text, cap, "Wi-Fi：%s（错误 %d）。", meaning(e), e);
+    if (told_e[k] != e) { told_e[k] = e; LOG("[net] CarLife, network %d, port 7240: %s, error %d", i + 1, e == 10061 ? "refused" : meaning(e), e); }
+    if (e == 10061) fmt(text, cap, tr("The phone is on the Wi-Fi, but it does not listen for CarLife. Open CarLife / Car+ / CarWith on the phone and choose the wireless connection to this car."));
+    else if (!text[0]) fmt(text, cap, tr("Wi-Fi: %s (error %d)."), tr(meaning(e)), e);
   }
-  if (!tried && !text[0]) fmt(text, cap, "车机不在任何 Wi-Fi 网络里。让车机连手机的热点、手机连车机的热点，或让两者连同一个路由器的 Wi-Fi。");
-  nf = 0;
-  cl_udp_ask(found, &nf, 10, cand, nc);                  /* the beacon on UDP 7999 and the answer on UDP 8999 */
-  cl_in_poll();
-  note_ip(found, &nf, 10, in_ip);
-  for (int i = 0; i < nf; i++) {
-    int e = 0;
-    if (probe_one(found[i], &e)) { *ip = found[i]; return 1; }
-    LOG("[net] the phone that announced itself, %d.%d.%d.%d, does not answer on 7240: %d", found[i] & 255, found[i] >> 8 & 255, found[i] >> 16 & 255, found[i] >> 24 & 255, e);
-  }
+  if (!tried && !text[0]) fmt(text, cap, tr("The car is not in a Wi-Fi network. Join the phone's hotspot, or put the phone in the car's hotspot."));
   for (int i = 0; i < nscan; i++) {
     u32 hit = 0;
     if (scan_subnet(scan[i], &hit)) { *ip = hit; return 1; }
   }
-  u32 own[6]; int no_ = own_private(own, 6);             /* the network the unit itself is on: a hotspot whose
-                                                          * network none of the guesses names */
-  for (int i = 0; i < no_; i++) {
-    u32 base = (own[i] & 0x00FFFFFFu) | (1u << 24), dup = 0;
-    for (int k = 0; k < nscan; k++) if ((scan[k] & 0x00FFFFFFu) == (base & 0x00FFFFFFu)) dup = 1;
-    if (dup) continue;
-    u32 hit = 0;
-    if (scan_subnet(base, &hit)) { *ip = hit; return 1; }
-  }
-  if (!text[0]) fmt(text, cap, "这个 Wi-Fi 网络里没有开着 CarLife 的手机。手机和车机要在同一个网络里（同一个路由器，或一方开热点、另一方连上）。在手机上打开 CarLife+ / Car+ / CarWith，选择到这台车的无线连接，并停在那个页面。一直找不到的话，把手机的地址写进 AAProdigy/settings.txt 的 phone_address；也可以用数据线直接连接。");
+  if (!text[0]) fmt(text, cap, tr("No phone with CarLife on this Wi-Fi network. Open CarLife / Car+ / CarWith on the phone and choose the wireless connection to this car."));
   return 0;
+}
+
+/* ---- a phone that comes by itself ---- */
+static together *us; static volatile u32 us_seen;       /* when the service was last seen alive */
+static u32 ago(u32 t) { int d = (int)(GetTickCount() - t); return d < 0 ? 0 : (u32)d; }     /* one kept as `now | 1` may be 1 ms ahead */
+static int shared(void)                                /* 1: the service that meets phones runs */
+{
+  static u32 looked, alive, alive_at;
+  u32 now = GetTickCount();
+  if (!us) {
+    if (looked && ago(looked) < 2000) return 0;
+    looked = now | 1;
+    SetLastError(0);
+    HANDLE m = CreateFileMappingW(INVALID_HANDLE_VALUE, 0, 4, 0, sizeof *us, TOGETHER);
+    int there = GetLastError() == 183;                 /* only what the service has made: without it nothing is left behind */
+    if (m && there) us = MapViewOfFile(m, 6, 0, 0, 0);
+    if (!us) { if (m) CloseHandle(m); return 0; }
+    us->listens = us->session = us->arrived = 0;       /* what an earlier run of the app has left */
+  }
+  if (us->alive != alive) { alive = us->alive; alive_at = us_seen = now | 1; }
+  return alive_at && ago(alive_at) < 15000;           /* it may be waiting for the car's module */
+}
+
+/* That service is started by the unit, with the car. Where the unit does not do it (Homebrew takes that away after a bad start), the app
+ * starts it: it then runs as long as the app does, see service/service.c. The unit gets its time first, as there is to be one only. */
+static volatile int air_is, forced;                    /* AIR_...; the button was tapped while it did not run */
+int net_air(void) { return air_is; }
+static void service_look(void)
+{
+  static int there = -1, times;
+  static u32 begun, at;
+  wchar_t w[320];
+  u32 now = GetTickCount();
+  if (there < 0) { wsprintfW(w, L"%sAAProdigyWireless.exe", g_app); there = ihu_file_exists(w); begun = now; }
+  if (!there) return;                                  /* a package without it */
+  if (shared()) {
+    if (air_is != AIR_RUNS) LOG("[net] the service that meets phones runs");
+    air_is = AIR_RUNS; at = 0;                         /* the tries are not forgotten: three in one run of the app, whatever ends them */
+    if (forced) { forced = 0; us->tries++; LOG("[net] it is told to try now"); }
+    return;
+  }
+  if (at && ago(at) < 25000) return;                   /* it needs a few seconds until it is seen */
+  if (at && air_is != AIR_FAILED) { air_is = AIR_FAILED; forced = 0; LOG("[net] it has not come up"); }
+  if (forced && times >= 3) times = 0;
+  if (now < 100000 || ago(begun) < (forced ? 3000 : 20000)) { air_is = AIR_STARTS; return; }
+  if (times >= 3 || (at && !forced && ago(at) < 60000)) return;
+  times++; at = now | 1;
+  wsprintfW(w, L"%sAAProdigyWireless.exe", g_app);
+  int ok = ihu_spawn(w, 0);
+  air_is = ok ? AIR_STARTS : AIR_FAILED;
+  LOG("[net] the unit has not started the service that meets phones: started here, try %d: %d, error %u", times, ok, ok ? 0 : GetLastError());
+}
+
+int net_guest(void)
+{
+  static u32 ear = NONE, asked;
+  service_look();
+  if (!shared()) return 0;
+  load();
+  if (!n.ok || !n.bind || !n.listen || !n.accept) return 0;
+  if (ear == NONE) {
+    if (asked && ago(asked) < 5000) return 0;
+    asked = GetTickCount() | 1;
+    address a = { 2, (WORD)(AIR_PORT >> 8 | (AIR_PORT & 255) << 8), 0, { 0, 0 } };
+    u32 on = 1, s = n.socket(2, 1, 6);
+    int rule = firewall_rule(1, 6, AIR_PORT), e = 0, room = 256 * 1024;
+    if (s == NONE) return 0;
+    firewall_rule(2, 6, AIR_PORT);                     /* seen to work in a car with leave in both directions; the first alone may do */
+    n.option(s, 0xFFFF, 0x1002, &room, 4);             /* before listen: the first answer to a phone says how much it may send ahead */
+    if (n.bind(s, &a, 16) || n.listen(s, 2) || n.ioctl(s, (long)FIONBIO, &on)) e = n.error();
+    LOG("[net] waiting for phones at port %d: %d, leave %x (0 is good)", AIR_PORT, e, rule);
+    if (e) { n.close(s); return 0; }
+    ear = s;
+    us->listens = 1;
+  }
+  for (;;) {                                           /* the newest one: a phone that has tried twice speaks on its last connection only */
+    address who; int len = 16; u32 on = 1;
+    u32 s = n.accept(ear, &who, &len);
+    if (s == NONE) return net_open();
+    us->arrived++;
+    if (!is_private(who.ip) && who.ip != MODULE) {   /* the module may put its own address in place of the phone's */
+ LOG("[net] somebody who is not in a hotspot has connected: sent away"); n.close(s); continue; }
+    n.ioctl(s, (long)FIONBIO, &on);
+    quick(s);
+    net_close();
+    __atomic_store_n(&sock, s, __ATOMIC_RELEASE);
+    LOG("[net] a phone has connected by itself");
+  }
+}
+
+void net_calls(aa_config *c)
+{
+  const char *car = shared() && __atomic_load_n(&us->car_is, __ATOMIC_ACQUIRE) ? us->car : calls_car();
+  int met = net_met();
+  if (c->bluetooth[0]) { LOG("[net] calls: the phone is told the address in settings.txt"); return; }
+  if (!car) { LOG("[net] calls: the car's Bluetooth is not known here, so the phone sends them where it can: the car has not told it yet"); return; }
+  fmt(c->bluetooth, sizeof c->bluetooth, "%s", car);
+  c->bluetooth_waits = !met;
+  LOG("[net] calls: the phone is told the car's Bluetooth, %s", met ? "which has a phone or had one" : "which has had no phone yet");
+}
+int net_met(void) { if ((us && us->met) || calls_met()) return 1; calls_look(); return 0; }
+
+void net_hotspot(aa_config *c)
+{
+  if (!g_set.wireless || !g_set.hotspot[0] || !shared() || !__atomic_load_n(&us->offers, __ATOMIC_ACQUIRE)) return;
+  fmt(c->wifi_address, sizeof c->wifi_address, "%s", g_set.hotspot);
+  fmt(c->wifi_name, sizeof c->wifi_name, "%s", us->name); fmt(c->wifi_key, sizeof c->wifi_key, "%s", us->key);
+  c->wifi_channel = us->band ? 0 : 6;                  /* the module's own at 2.4 GHz; at 5 it is not known */
+  if (!c->bluetooth[0]) fmt(c->bluetooth, sizeof c->bluetooth, "%s", us->car);
+  LOG("[net] the phone on the cable is offered the car's hotspot, for the next time without one");
+}
+
+int net_waits(void) { return us && us->listens && ago(us_seen) < 15000; }
+void net_force(void)
+{
+  int there = shared();
+  if (there) us->tries++; else if (air_is) forced = 1;
+  LOG("[net] to be tried without a cable now: %s", there ? "the service is told" : air_is ? "the service does not run, it is started first" : "the service does not run");
+}
+void net_session(int with) { if (us) us->session = (u32)with; }
+
+int net_comes(char *head, int head_cap, char *text, int cap)
+{
+  static const char *const says[][2] = { { "", "" },
+    { "Phone found", "The car's Wi-Fi hotspot is being turned on ..." },
+    { "Phone found", "The phone joins the car's Wi-Fi hotspot ..." },
+    { "Phone found", "The phone is on the car's hotspot. Waiting for it ..." },
+    { "The phone's Wi-Fi is off", "Turn it on; the phone then connects by itself." },
+    { "The phone does not get through", "It is on the car's hotspot, but nothing of it arrives here. With a cable it works." },
+    { "The car's hotspot does not come on", "Look at it on the car's own page: Settings, Wi-Fi hotspot." },
+    { "Connect your phone", "Without a cable is off: it ended badly three times in a row. It is tried once more when the car is started next. With a cable it works." },
+    { "Connect your phone", "One is connected to the car's Bluetooth, but has not asked for Android Auto. Turn its Bluetooth off and on again. Or plug it in and unlock it." },
+    { "Connect your phone", "Without a cable this phone does not find the car's hotspot: it wants the hotspot's address, which the car does not tell. Type it in once, under Settings. With a cable it works." },
+    { "Connect your phone", "Without a cable the car needs the phone's internet: turn on Bluetooth tethering on the phone, and choose Bluetooth for the car's internet." },
+    { "Connect your phone", "Trying without a cable: the car's hotspot goes on, and the phone is asked over Bluetooth. This takes up to a minute and a half." },
+    { "Connect your phone", "No phone is connected to the car's Bluetooth. Connect it there; it is tried as soon as it is." } };
+  if (forced || (!shared() && air_is == AIR_FAILED)) {
+    fmt(head, head_cap, "Connect your phone");
+    fmt(text, cap, forced ? "Trying without a cable: that part of the app is being started first." : "Without a cable: that part of the app does not start. Install the app again. With a cable it works.");
+    return forced ? 3 : 2;
+  }
+  if (!shared()) return 0;
+  u32 s = us->state;
+  if (!s || s >= sizeof says / sizeof *says) return 0;
+  fmt(head, head_cap, "%s", says[s][0]);
+  fmt(text, cap, "%s", s == COMES_NOT_FOUND && g_set.hotspot[0] ? "The phone does not find the car's hotspot with the address that was typed in. Check it under Settings. With a cable it works." : says[s][1]);
+  return s >= COMES_CALLED ? 3 : s >= COMES_OFF ? 2 : 1;
 }

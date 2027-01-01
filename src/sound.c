@@ -31,7 +31,33 @@ static inline void ring_set_out(ring *r, u32 v) { __atomic_store_n(&r->out, v, _
 /* Kept in hand before a stream starts: so much, or less if no more has come for `quiet`. Through the air it comes in gusts, and a hole is worse than a delay. */
 static const struct { u32 hand, speech_hand, quiet, speech_quiet, most, left; } ways[2] = { { 80, 80, 60, 60, 1500, 300 }, { 600, 200, 700, 250, 2000, 800 } };
 static volatile int way;
-void sound_way(int wireless) { way = wireless != 0; }
+
+/* With keep_radio, the phone gets the car's sound only if somebody has just asked for music. This is when, in the car: a finger on its picture, a key, the voice button, the microphone.
+ * Forgotten as a session begins, before its phone can say a word; not as one ends: the microphone is closed after that, on a thread of its own, and would be remembered. */
+#define JUST_NOW 10000                                 /* ms */
+static volatile u32 acted;                             /* 0: not in this session */
+void sound_forget(void) { __atomic_store_n(&acted, 0, __ATOMIC_RELEASE); }
+void sound_user(void) { __atomic_store_n(&acted, GetTickCount() | 1, __ATOMIC_RELEASE); }
+
+/* Or if play was pressed on the phone itself. Its wish is the same as that of music which goes on by itself, so it is told by what came before: the phone has said that it stands
+ * still, and has stood so for a while; and it does not come right after the connection, nor right after the car took the sound. A phone that never says so counts as before. */
+#define SETTLED 20000                                  /* ms since the session runs */
+#define AFTER_LOSS 5000
+#define AT_REST 3000
+static volatile u32 runs_since, rests_since, plays_since;      /* 0: it does not, or has not said */
+void sound_runs(void) { __atomic_store_n(&runs_since, GetTickCount() | 1, __ATOMIC_RELEASE); }
+void sound_playing(int on)                             /* said again and again with the place in the song: only the change counts */
+{
+  u32 now = GetTickCount() | 1;
+  if (on) { if (!plays_since) __atomic_store_n(&plays_since, now, __ATOMIC_RELEASE); }
+  else if (plays_since || !rests_since) { __atomic_store_n(&rests_since, now, __ATOMIC_RELEASE); __atomic_store_n(&plays_since, 0, __ATOMIC_RELEASE); }
+}
+void sound_way(int wireless)
+{
+  way = wireless != 0;
+  __atomic_store_n(&acted, 0, __ATOMIC_RELEASE); __atomic_store_n(&runs_since, 0, __ATOMIC_RELEASE);
+  __atomic_store_n(&rests_since, 0, __ATOMIC_RELEASE); __atomic_store_n(&plays_since, 0, __ATOMIC_RELEASE);
+}
 
 void sound_data(int stream, const u8 *p, u32 n)
 {
@@ -41,8 +67,8 @@ void sound_data(int stream, const u8 *p, u32 n)
   lock_in(&lk);
   u32 in = r->in, out = __atomic_load_n(&r->out, __ATOMIC_ACQUIRE);
   if (n > RING - (in - out)) { if (r->lost++ < 10) LOGE("[sound] %s: %u samples do not fit and are dropped", names[stream], n); }
-  else { for (u32 i = 0; i < n; i++) r->s[(in + i) % RING] = (short)(p[2 * i] | p[2 * i + 1] << 8); __atomic_store_n(&r->in, in + n, __ATOMIC_RELEASE); }
-  r->last = GetTickCount();
+  r->last = GetTickCount();                            /* before the samples can be seen: with the old time beside new samples a stream started at once, without what is kept in hand */
+  if (!(n > RING - (in - out))) { for (u32 i = 0; i < n; i++) r->s[(in + i) % RING] = (short)(p[2 * i] | p[2 * i + 1] << 8); __atomic_store_n(&r->in, in + n, __ATOMIC_RELEASE); }
   lock_out(&lk);
   if (wake) SetEvent(wake);
 }
@@ -89,10 +115,12 @@ static int speaking(void) { return waiting(AA_GUIDANCE) || waiting(AA_SPEECH); }
 /* ---- whose the sound is ---- */
 typedef unsigned char (*member)(void *);               /* a bool member function: only the low byte counts */
 static void *resources, *media;
-static member ask, stopped, ask_info, give_info, ask_mic, give_mic;
-static unsigned char (*device_id)(void *, int, DWORD *), (*mute)(void *, int), (*cancel_noise)(void *);
-static volatile int info_ours, mic_ours, returned, wish, wish_new, quiet;
-static volatile int mic_on;                            /* the phone listens: the car's source for directions is not asked for meanwhile, the microphone keeps its way */
+static member ask, stopped, ask_info, give_info, ask_mic, give_mic, cancel_noise;
+static unsigned char (*device_id)(void *, int, DWORD *), (*mute)(void *, int);
+static volatile int mic_ours, mic_told;                /* the car's microphone: ours; the car has answered */
+static volatile int info_guide;                        /* the second output is asked for beside the car's source for directions, and not to be played on */
+static volatile int info_ours, returned, wish, wish_new, quiet;
+static volatile int mic_on;                            /* the phone listens: the car's source for directions is not asked for meanwhile */
 
 /* AbstractQVICIFResourceStatCallBack: a destructor and 13 calls, each with one answer. They may come on any thread; the answers
  * to a question come on ours, before the question returns. */
@@ -103,11 +131,13 @@ CALL(2, "second output given back", info_ours = 0)
 CALL(3, "second output has changed", info_ours = a)
 static void call4(void *self, int a) { static int before = -1; (void)self; a &= 0xFF; if (a != before) LOGD("[sound] the car: its sound: %d", a); before = a; sound_ours = a; }
 CALL(5, "its sound given back", sound_ours = 0)
-CALL(6, "its sound has changed", if (a && !sound_ours) returned = 1; sound_ours = a; if (wake) SetEvent(wake))
-CALL(7, "first microphone", (void)a)
-CALL(8, "first microphone given back", (void)a)
-CALL(9, "first microphone has changed", (void)a)
-CALL(10, "microphone", mic_ours = a)
+static volatile int losses;                            /* how often the car has taken its sound from us, for a call say */
+int sound_losses(void) { return losses; }
+CALL(6, "its sound has changed", int was = sound_ours; sound_ours = a; if (a && !was) returned = 1; if (was && !a) losses++; if (wake) SetEvent(wake))      /* ours first: who sees `returned` must find the sound ours */
+CALL(7, "first microphone", mic_ours = a; mic_told = 1)
+CALL(8, "first microphone given back", mic_ours = 0)
+CALL(9, "first microphone has changed", mic_ours = a)
+CALL(10, "microphone", mic_ours = a; mic_told = 1)
 CALL(11, "microphone given back", mic_ours = 0)
 CALL(12, "microphone has changed", mic_ours = a)
 CALL(13, "something else", (void)a)
@@ -125,31 +155,20 @@ static int find_owner(void)
   stopped = qvi("?ReportStoppedOutEntertainment@QVICIFResourceStat@@QBA_NXZ");
   ask_info = qvi("?RequestAudioOutputInfotainment@QVICIFResourceStat@@QBA_NXZ");
   give_info = qvi("?ReleaseAudioOutputInfotainment@QVICIFResourceStat@@QBA_NXZ");
-  ask_mic = qvi("?RequestAudioInputEntertainment@QVICIFResourceStat@@QBA_NXZ");
-  give_mic = qvi("?ReleaseAudioInputEntertainment@QVICIFResourceStat@@QBA_NXZ");
   device_id = qvi("?GetWaveDeviceId@QVICIFMedia@@QBA_NW4QVICIF_SOUND_WAVE_DEVICE_TYPE@1@PAK@Z");
   mute = qvi("?RequestSetMuteStatus@QVICIFMedia@@QAA_N_N@Z");
   cancel_noise = qvi("?RequestStartNoiseCanceler@QVICIFMedia@@QAA_NXZ");
   if (!stat || !med || !listen || !ask || !stopped || !device_id || !mute) return 0;
   if (!(resources = stat()) || !(media = med())) return 0;
+  int class = priority ? priority(resources) : -1, info = class == 2 || class == 3;      /* the unit's Qt goes by this too: an app that is not for media has the other microphone */
+  ask_mic = info ? qvi("?RequestAudioInputInfotainment@QVICIFResourceStat@@QBA_NXZ") : qvi("?RequestAudioInputEntertainment@QVICIFResourceStat@@QBA_NXZ");
+  give_mic = info ? qvi("?ReleaseAudioInputInfotainment@QVICIFResourceStat@@QBA_NXZ") : qvi("?ReleaseAudioInputEntertainment@QVICIFResourceStat@@QBA_NXZ");
   int heard = listen(resources, listener) & 0xFF;
-  LOG("[sound] audio priority %d (0 is media), the car's answers are heard: %d", priority ? priority(resources) : -1, heard);
+  LOG("[sound] audio priority %d (0 is media), the car's answers are heard: %d", class, heard);
   return heard;
 }
 
-int sound_mic_ours(void) { return mic_ours; }
-int sound_mic(int on)
-{
-  __atomic_store_n(&mic_on, on != 0, __ATOMIC_RELEASE);
-  for (int i = 0; i < 40 && !__atomic_load_n(&owner_ready, __ATOMIC_ACQUIRE); i++) Sleep(25);
-  if (!resources || !ask_mic) return !resources;       /* nobody to ask: just try */
-  if (!on) { int r = give_mic ? give_mic(resources) & 0xFF : 0; LOGD("[mic] given back: %d", r); mic_ours = 0; return 0; }
-  int r = ask_mic(resources) & 0xFF;
-  for (int i = 0; i < 20 && !mic_ours; i++) Sleep(25);
-  LOG("[mic] asked the car for it: %d, it is %s", r, mic_ours ? "ours" : "not ours");
-  if (mic_ours && cancel_noise) LOGD("[mic] noise canceler: %d", cancel_noise(media) & 0xFF);
-  return mic_ours;
-}
+void sound_mic(int on) { sound_user(); __atomic_store_n(&mic_on, on != 0, __ATOMIC_RELEASE); }      /* in this order: what was asked for by voice may want the sound right as the microphone closes */
 
 DWORD sound_device(int type, const char *what)
 {
@@ -170,6 +189,36 @@ static int voice_level(void) { int v = g_set.voice_volume; return (v < 50 ? 50 :
 static volatile int voice_way = V_MIX;
 static lock voice_lk;
 
+/* The car's microphone. What the unit's Qt does for an app, its VictoriaPermissionManager only hands on to these functions; asked here directly, as
+ * that one would put itself in the place of our listener. Not while the car's source for directions is ours: a car refused it three times of three then. */
+static volatile int mic_asked;
+int sound_mic_ours(void) { return mic_ours; }
+int sound_mic_claim(void)
+{
+  if (!g_set.mic_claim || old_unit()) return 0;
+  for (int i = 0; i < 40 && !__atomic_load_n(&owner_ready, __ATOMIC_ACQUIRE); i++) Sleep(25);
+  if (!resources || !ask_mic || !give_mic) return 0;
+  for (int i = 0; i < 30; i++) { int w = __atomic_load_n(&voice_way, __ATOMIC_ACQUIRE); if (w != V_OWN && w != V_WAITING) break; Sleep(10); }
+  mic_asked = 1; mic_ours = 0;
+  for (int k = 0; k < 2 && !mic_ours; k++) {
+    if (k) Sleep(120);
+    mic_told = 0;
+    int r = ask_mic(resources) & 0xFF;
+    for (int i = 0; i < 40 && !mic_ours && !mic_told; i++) Sleep(10);
+    LOG("[mic] asked the car for it: %d, it is %s", r, mic_ours ? "ours" : mic_told ? "refused" : "not ours, no answer");
+  }
+  if (mic_ours && cancel_noise) LOG("[mic] noise canceler: %d", cancel_noise(media) & 0xFF);
+  if (!mic_ours) sound_mic_give("refused");            /* or a late yes would be nobody's */
+  return mic_ours;
+}
+void sound_mic_give(const char *why)
+{
+  if (!mic_asked) return;
+  mic_asked = 0;
+  LOG("[mic] given back to the car, %s: %d", why, give_mic(resources) & 0xFF);
+  mic_ours = 0;
+}
+
 /* adds a stream to the mix, brought to the output's rate; a stream starts with some in hand, see `ways`, and again after a gap */
 static int add(int s, int *mix, int frames, u32 rate, int level)
 {
@@ -187,13 +236,14 @@ static int add(int s, int *mix, int frames, u32 rate, int level)
     ring_set_out(r, r->out + cut * (u32)c); have -= cut;
     LOGD("[sound] %s was %u ms behind, brought up", names[s], cut * 1000 / rates[s]);
   }
+  u32 out = r->out;                                    /* told to the other thread once for all the frames, not sample by sample */
   for (int i = 0; i < frames; i++) {
     if (have < 2) {
       r->playing = 0; ring_set_out(r, ring_in(r)); r->dry = r->on ? GetTickCount() | 1 : 0;
       if (r->on && r->gaps++ < 40) LOGD("[sound] %s: nothing more to play at the moment", names[s]);
       return 1;
     }
-    u32 at = r->out;
+    u32 at = out;
     int f = (int)(r->pos >> 8);                        /* 0 to 255 */
     int a = r->s[at % RING], b = r->s[(at + (u32)c) % RING], left = a + ((b - a) * f >> 8), right = left;
     if (c == 2) { a = r->s[(at + 1) % RING]; b = r->s[(at + 3) % RING]; right = a + ((b - a) * f >> 8); }
@@ -203,8 +253,9 @@ static int add(int s, int *mix, int frames, u32 rate, int level)
     u32 whole = r->pos >> 16;
     r->pos &= 0xFFFF;
     if (whole > have) whole = have;
-    ring_set_out(r, r->out + whole * (u32)c); have -= whole;
+    out += whole * (u32)c; have -= whole;
   }
+  ring_set_out(r, out);
   return 1;
 }
 
@@ -241,31 +292,131 @@ static void answer(int state, int by_itself)
 
 static int music_wanted;                               /* the phone has asked for the sound and not given it back */
 static int info_kept;
+static int speech_open, speech_held;                   /* the output is open for speech alone, without a wish for music; the phone has not given that sound back yet */
+
+/* 1: nobody has asked for music here or on the phone, so the car is not asked for its sound. That is all: the phone is told "loss" as when the car refuses, and its wish is kept as then, for the car may
+ * give the sound by itself, after a telephone call say. Whether the radio plays is not known, only that the sound is not ours. */
+static u32 lost_at;                                    /* when the car took the sound from the phone; 0: not in this session */
+static int pressed_on_phone(void)
+{
+  u32 now = GetTickCount(), runs = __atomic_load_n(&runs_since, __ATOMIC_ACQUIRE), rests = __atomic_load_n(&rests_since, __ATOMIC_ACQUIRE), plays = __atomic_load_n(&plays_since, __ATOMIC_ACQUIRE);
+  if (!runs || (int)(now - runs) < SETTLED || !rests || (lost_at && (int)(now - lost_at) < AFTER_LOSS)) return 0;
+  if (plays && (int)(now - plays) > AT_REST) return 0;        /* it says that it plays all the time, whatever it was told: nobody has pressed anything */
+  return (int)((plays ? plays : now) - rests) >= AT_REST;      /* it may say that it plays before it asks, or after */
+}
+static int asked_here(void) { u32 u = __atomic_load_n(&acted, __ATOMIC_ACQUIRE); return __atomic_load_n(&mic_on, __ATOMIC_ACQUIRE) || (u && (int)(GetTickCount() - u) < JUST_NOW); }
+
+static volatile int resume;                             /* keep_radio 2: music played when the car took its sound, so the phone is told to play when the car chooses this app again */
+static volatile int by_right;                           /* the phone was given the sound for its music, and has not lost it since */
+int sound_claimed(void) { return __atomic_load_n(&by_right, __ATOMIC_ACQUIRE) || asked_here() || __atomic_load_n(&resume, __ATOMIC_ACQUIRE); }
+
+static int left_to_car(void)
+{
+  if (!g_set.keep_radio || old_unit() || asked_here()) return 0;
+  if (g_set.keep_radio == 2 && !lost_at) return 0;     /* as the car's own Android Auto: a phone that asks for the sound gets it, and the car changes its source. But once another source was
+                                                          chosen, only somebody's wish brings it back: in a car the phone asked again 2.5 s after the radio was chosen, and the radio was gone */
+  if (!pressed_on_phone()) return 1;
+  LOG("[sound] the phone stood still and wants to play: play was pressed on it");
+  return 0;
+}
+
+/* The car is asked to make this app its source, and then for its sound until it is ours. It does not always say so by itself when the source has changed: in a car
+ * the radio fell silent, nothing of the phone was heard, and a tap that asked once more was enough (3.8.21 to 3.8.24). So it is asked again every quarter of a second. */
+static volatile int borrowed;                           /* keep_radio 2: the car's sound was taken from another source for speech alone, and goes back there after it */
+static void take(int ms)
+{
+  if (sound_ours || !radio_take()) return;
+  for (int i = 0; i < ms / 25 && !sound_ours; i++) { Sleep(25); if (i % 10 == 9 && resources) ask(resources); }
+}
+
+/* Car audio: Car's own. A phone speaks without asking for the sound first (seen in a car: eighteen prompts in a drive, no wish), and while another source plays there is
+ * nowhere to play that. The car is asked for its sound as for a wish to speak, and what played before gets it back when all is said. */
+static void wishes(void);
+static int speaking(void);
+static void unasked_speech(void)
+{
+  static u32 said;
+  u32 now = GetTickCount();
+  int on = rings[AA_GUIDANCE].on || rings[AA_SPEECH].on || __atomic_load_n(&mic_on, __ATOMIC_ACQUIRE);
+  if (g_set.keep_radio != 2 || old_unit()) return;
+  if (on && !sound_ours && resources && !guide_ready() && (!said || now - said > 3000)) {
+    int theirs = radio_state() == 2;
+    said = now | 1;
+    if (theirs && !by_right) borrowed = 1;             /* before it comes: or the phone's wish for music from before would be granted with it */
+    ask(resources);
+    for (int i = 0; i < 2 && !sound_ours; i++) Sleep(25);
+    take(3000);
+    LOG("[sound] the phone speaks without having asked, and another source has the car's sound: the car is asked for it, it is %s", sound_ours ? "ours" : "another's");
+    if (sound_ours) speech_open = 1; else borrowed = 0;
+  }
+  if (on || speaking()) said = now | 1;
+  if (borrowed && !speech_held && !on && !speaking() && said && now - said > 2500) {
+    borrowed = 0;
+    if (!by_right && sound_ours) { LOG("[sound] that was said: the car's sound goes back to what played before"); radio_pick(1); }
+  }
+}
 
 static void wishes(void)
 {
   if (__atomic_exchange_n(&quiet, 0, __ATOMIC_ACQUIRE)) {                                         /* the session is over */
-    __atomic_store_n(&wish_new, 0, __ATOMIC_RELEASE); music_wanted = 0; info_kept = 0; returned = 0; told_state = 0;
+    __atomic_store_n(&wish_new, 0, __ATOMIC_RELEASE); music_wanted = 0; speech_open = speech_held = 0; info_kept = 0; returned = 0; told_state = 0; lost_at = 0; by_right = 0; resume = 0; borrowed = 0;
     for (int i = 0; i < AA_STREAMS; i++) { ring_set_out(&rings[i], ring_in(&rings[i])); rings[i].playing = rings[i].on = 0; rings[i].dry = 0; }
   }
-  if (told_state == AA_FOCUS_GAIN && !sound_ours) { LOG("[sound] another source has the car's sound now"); answer(AA_FOCUS_LOSS, 1); }
-  if (returned) { returned = 0; if (music_wanted && sound_ours) { LOG("[sound] the car's sound is ours again"); answer(AA_FOCUS_GAIN, 1); } }
+  if (!sound_ours) __atomic_store_n(&by_right, 0, __ATOMIC_RELEASE);
+  if (told_state == AA_FOCUS_GAIN && !sound_ours) { LOG("[sound] another source has the car's sound now"); lost_at = GetTickCount() | 1; __atomic_store_n(&resume, g_set.keep_radio == 2 && !old_unit() && rings[AA_MEDIA].on, __ATOMIC_RELEASE); answer(AA_FOCUS_LOSS, 1); }
+  if (returned) {
+    returned = 0;
+    if (sound_ours && __atomic_exchange_n(&resume, 0, __ATOMIC_ACQ_REL)) {      /* the car's own Android Auto presses play then, and so does this */
+      LOG("[sound] this app's sound was chosen in the car again, and music played when it was taken: the phone is told to play");
+      session_key(AA_KEY_PLAY);
+    }
+    if (music_wanted && sound_ours && !borrowed) {      /* borrowed for speech: the phone's music stays where it was */
+      if (!sound_claimed() && radio_unasked()) LOG("[sound] the car gives its sound because the app was opened: the phone is not told");
+      else { LOG("[sound] the car's sound is ours again"); by_right = 1; answer(AA_FOCUS_GAIN, 1); }
+    }
+  }
   if (!__atomic_exchange_n(&wish_new, 0, __ATOMIC_ACQUIRE)) return;
   int w = __atomic_load_n(&wish, __ATOMIC_RELAXED);
   LOG("[sound] the phone %s", w == 1 ? "wants the sound" : w == 2 ? "wants the sound for a moment" : w == 3 ? "wants to speak over other sound" : "gives the sound back");
   if (w == 1) {
-    if (!sound_ours && resources) { int r = ask(resources) & 0xFF; for (int i = 0; i < 20 && !sound_ours; i++) Sleep(25); LOG("[sound] asked the car for its sound: %d, it is %s", r, sound_ours ? "ours" : "another's"); }
+    int no = (!sound_ours || (!by_right && radio_unasked())) && left_to_car();
+    if (no) LOG("[sound] nobody has asked for music here: the car keeps its sound");
+    else if (!sound_ours && resources) {
+      int r = ask(resources) & 0xFF;
+      for (int i = 0; i < (radio_state() == 2 ? 2 : 20) && !sound_ours; i++) Sleep(25);      /* another source is known to play: half a second less until the car is asked to change */
+      take(g_set.keep_radio == 2 ? 15000 : 3000);      /* 15 s is what the car's own Android Auto gives the car */
+      if (sound_ours) borrowed = 0;                    /* music now: it stays */
+      LOG("[sound] asked the car for its sound: %d, it is %s", r, sound_ours ? "ours" : "another's");
+    }
     music_wanted = 1;
-    answer(sound_ours ? AA_FOCUS_GAIN : AA_FOCUS_LOSS, 0);
+    by_right = !no && sound_ours;
+    if (by_right) returned = 0;                        /* told right here, not a second time */
+    answer(by_right ? AA_FOCUS_GAIN : AA_FOCUS_LOSS, 0);
   } else if (w == 2 || w == 3) {
-    if (sound_ours) { answer(w == 2 ? AA_FOCUS_GAIN_TRANSIENT : AA_FOCUS_GUIDANCE, 0); return; }
+    if (sound_ours) {                                  /* what is allowed has to be heard, also when no music was asked for since the phone came, or since a call */
+      speech_open = speech_held = 1;
+      answer(w == 2 ? AA_FOCUS_GAIN_TRANSIENT : AA_FOCUS_GUIDANCE, 0);
+      return;
+    }
+    if (g_set.keep_radio && guide_ready()) { answer(w == 2 ? AA_FOCUS_GAIN_TRANSIENT : AA_FOCUS_GUIDANCE, 0); return; }
+    if (g_set.keep_radio == 2 && !old_unit() && resources) {      /* no source of the car's own for speech: sooner the radio ends than a direction is not heard */
+      ask(resources);
+      for (int i = 0; i < 20 && !sound_ours; i++) Sleep(25);
+      int theirs = radio_state() == 2;
+      if (theirs && !by_right) borrowed = 1;
+      take(3000);
+      LOG("[sound] speech, and the car's own source for it is not there: the car is asked for its sound, it is %s", sound_ours ? "ours" : "another's");
+      if (!sound_ours) borrowed = 0;
+      if (sound_ours) { speech_open = speech_held = 1; answer(w == 2 ? AA_FOCUS_GAIN_TRANSIENT : AA_FOCUS_GUIDANCE, 0); return; }
+    }      /* heard on the car's own source for directions, over the radio */
     if (g_set.radio_guidance && ask_info && !info_ours) { int r = ask_info(resources) & 0xFF; for (int i = 0; i < 12 && !info_ours; i++) Sleep(25); LOG("[sound] asked the car for its second output: %d, it is %s", r, info_ours ? "ours" : "not ours"); }
     info_kept = info_ours;
     answer(!info_ours ? AA_FOCUS_LOSS : w == 2 ? AA_FOCUS_GAIN_TRANSIENT : AA_FOCUS_GUIDANCE, 0);
   } else {
     if (!sound_ours) music_wanted = 0;                 /* else it is kept, silent: the phone gives it back after every song and direction */
-    info_kept = 0;
+    info_kept = speech_held = 0;
     answer(AA_FOCUS_LOSS, 0);
+    if (__atomic_exchange_n(&borrowed, 0, __ATOMIC_ACQ_REL) && !by_right) { LOG("[sound] that was said: the car's sound goes back to what played before"); radio_pick(1); }
   }
 }
 
@@ -276,6 +427,10 @@ static int play_on(int music)
   HANDLE out = 0;
   int e = 0, result = 1, k;
   u32 written = 0, asked = GetTickCount(), idle = asked, short_of = 0;
+  if (music && info_ours && !info_guide) {                            /* what is spoken is mixed into the music from here on: the second output is not held beside it */
+    LOG("[sound] the second output is given back, the music has the sound: %d", give_info ? give_info(resources) & 0xFF : -1);
+    info_ours = info_kept = 0;
+  }
   DWORD device = sound_device(music ? 4 : 3, music ? "music" : "the second output");
   for (k = 0; k < 2; k++) {
     wave_format f = { 1, 2, tries[k], tries[k] * 4, 4, 16, 0 };
@@ -301,10 +456,12 @@ static int play_on(int music)
       if (music ? !sound_ours : !info_ours) break;
       Sleep(3);
     }
-    wishes();
+    wishes(); unasked_speech();
     if (music) {
-      if (!sound_ours || !music_wanted) break;         /* first: asking again would take the sound back from whoever has just got it */
-      if (GetTickCount() - asked > 1000) { ask(resources); asked = GetTickCount(); }
+      if (!sound_ours) { speech_open = speech_held = 0; break; }
+      if (music_wanted || speech_held || speaking()) idle = GetTickCount();
+      if (!music_wanted && (!speech_open || GetTickCount() - idle > 1500)) { speech_open = 0; break; }         /* first: asking again would take the sound back from whoever has just got it */
+      if (GetTickCount() - asked > 1000) { ask(resources); asked = GetTickCount(); }      /* takes nothing from anybody: the car's library only tells what it knows, by call4 */
       if (!sound_ours) break;
     } else {
       if (sound_ours || !info_ours) break;
@@ -341,8 +498,8 @@ static DWORD sound_thread(void *unused)
   for (;;) {
     WaitForSingleObject(wake, 100);
     if (!__atomic_load_n(&ready, __ATOMIC_ACQUIRE)) { if (__atomic_exchange_n(&wish_new, 0, __ATOMIC_ACQUIRE)) answer(AA_FOCUS_LOSS, 0); continue; }
-    wishes();
-    int music = sound_ours && music_wanted, second = !sound_ours && info_ours;
+    wishes(); unasked_speech();
+    int music = sound_ours && (music_wanted || speech_open) && (by_right || speech_open || !radio_unasked()), second = !sound_ours && info_ours && !info_guide;
     if (failed > 5) { music = second = 0; }
     if (music) {
       failed = play_on(1) ? 0 : failed + 1;
@@ -365,7 +522,7 @@ static DWORD sound_thread(void *unused)
 #define V_FRAMES 320                                   /* 20 ms at 16000 a second, in one channel, as the car's own Android Auto gives it */
 #define V_BUFFERS 8
 static void voice_set(int way) { lock_in(&voice_lk); __atomic_store_n(&voice_way, way, __ATOMIC_RELEASE); lock_out(&voice_lk); }
-static DWORD voice_device(void)                        /* the wave device called "RG Output"; else the one the car names for its second output */
+static DWORD voice_device(void)                        /* the wave device called "RG Output". There is no other: the car's second output is granted and then heard nowhere (guide.c) */
 {
   HANDLE dll = dll_load("coredll.dll");
   UINT (*count)(void) = dll_function(dll, "waveOutGetNumDevs");
@@ -381,15 +538,39 @@ static DWORD voice_device(void)                        /* the wave device called
     for (int j = 0; j < 10; j++) same &= c.name[j] == want[j];
     if (same) { LOGD("[sound] wave device %u is \"RG Output\"", i); return i; }
   }
-  return sound_device(3, "directions");
+  LOG("[sound] there is no wave device \"RG Output\" among %u", n);
+  return 0xFFFFFFFFu;
 }
+/* The device's buffers are filled as fast as there is speech, not at the speed of the clock. So a stream is asked only for what it has: 160 ms at its
+ * beginning, whole buffers after that, and the rest once nothing more has come for 100 ms. Else it runs dry in the middle of a word, again and again. */
+static int own(int s, int *mix)
+{
+  u32 have = waiting(s), need = rings[s].playing ? rates[s] / 50 + 2 : rates[s] / 25 * 4;
+  if (have < need && GetTickCount() - rings[s].last <= 100) return 0;
+  return add(s, mix, V_FRAMES, 16000, voice_level());
+}
+
+/* Beside the source for directions the unit's Qt has the second output too for an app that speaks, and switches its muting off. Whether a car
+ * needs that to be heard on "RG Output" is not known; asked for only if nothing else has it. */
+static void beside(int on)
+{
+  if (on && !info_guide && !info_ours && ask_info && give_info) {
+    info_guide = 1;
+    LOGD("[sound] asked the car for its second output beside it: %d", ask_info(resources) & 0xFF);
+  } else if (!on && info_guide) {
+    LOGD("[sound] and that is given back: %d", give_info(resources) & 0xFF);
+    info_ours = 0; info_guide = 0;
+  }
+}
+
 static DWORD voice_thread(void *unused)
 {
   static short v_samples[V_BUFFERS][V_FRAMES];
   static wave_header v_header[V_BUFFERS];
   static int mix[V_FRAMES * 2];
   HANDLE out = 0;
-  u32 talked = 0, asked = 0, played = 0, prompts = 0;
+  u32 talked = 0, asked = 0, played = 0, prompts = 0, moved = 0, from[2] = { 0, 0 };
+  int back = 0, came = 0;                              /* buffers that are not the device's; whether it has ever given one back */
   (void)unused;
   for (;;) {
     int way = voice_way, on = __atomic_load_n(&ready, __ATOMIC_ACQUIRE) && guide_ready();
@@ -400,6 +581,7 @@ static DWORD voice_thread(void *unused)
     if (way == V_IDLE) {
       if (now != talked) { Sleep(10); continue; }
       if (__atomic_load_n(&mic_on, __ATOMIC_ACQUIRE) || !guide_ask()) { voice_set(V_MIX); continue; }
+      beside(1);
       asked = now; voice_set(V_WAITING);
       continue;
     }
@@ -407,39 +589,53 @@ static DWORD voice_thread(void *unused)
       int r = __atomic_load_n(&mic_on, __ATOMIC_ACQUIRE) ? 2 : guide_reply(), e = -1;
       if (r == 1) {
         wave_format f = { 1, 1, 16000, 32000, 2, 16, 0 };
-        e = w_open(&out, voice_device(), &f, 0, 0, 0);
+        DWORD device = voice_device();
+        if (device != 0xFFFFFFFFu) e = w_open(&out, device, &f, 0, 0, 0);
         for (int i = 0; i < V_BUFFERS && !e; i++) {
           memset(&v_header[i], 0, sizeof v_header[i]);
           v_header[i].data = (char *)v_samples[i]; v_header[i].length = V_FRAMES * 2;
           if ((e = w_prepare(out, &v_header[i], sizeof v_header[i]))) { w_close(out); break; }
           v_header[i].flags |= DONE;
         }
-        if (!e) { if (prompts++ < 200) LOG("[sound] the car's source for directions is ours after %u ms: speech is played there, with the car's volume for it", now - asked); played = 0; voice_set(V_OWN); continue; }
+        if (!e && mute) LOGD("[sound] mute off for directions: %d", mute(media, 0) & 0xFF);
+        if (!e) { if (prompts++ < 200) LOG("[sound] the car's source for directions is ours after %u ms: speech is played there, with the car's volume for it", now - asked); played = 0; back = V_BUFFERS; came = 0; moved = now; from[0] = rings[AA_GUIDANCE].out; from[1] = rings[AA_SPEECH].out; voice_set(V_OWN); continue; }
         out = 0;
       }
       if (r || now - asked > 800) {
         LOG("[sound] the car's source for directions: %s. This prompt is mixed into the music, and it is not asked for again for half a minute", r == 1 ? "its wave device does not open" : r == 2 ? "refused, or the phone listens" : "no answer in 800 ms");
-        guide_refused(); guide_give_back(); voice_set(V_MIX);
+        guide_refused(); guide_give_back(); beside(0); voice_set(V_MIX);
       } else Sleep(5);
       continue;
     }
     /* V_OWN */
-    int all = 1, k = -1, any = 0, stop = __atomic_load_n(&mic_on, __ATOMIC_ACQUIRE) || !__atomic_load_n(&ready, __ATOMIC_ACQUIRE);
-    for (int i = 0; i < V_BUFFERS; i++) { if (*(volatile DWORD *)&v_header[i].flags & DONE) { if (k < 0) k = i; } else all = 0; }
+    int all = 1, k = -1, any = 0, n = 0, stop = __atomic_load_n(&mic_on, __ATOMIC_ACQUIRE) || !__atomic_load_n(&ready, __ATOMIC_ACQUIRE);
+    for (int i = 0; i < V_BUFFERS; i++) { if (*(volatile DWORD *)&v_header[i].flags & DONE) { n++; if (k < 0) k = i; } else all = 0; }
+    if (n > back) came = 1;
+    if (n != back || all) moved = now;
+    back = n;
+    if (!stop && now - moved > 1000) {                 /* all of it together is 160 ms: the car takes the samples and plays nothing. Without this it waited for ever, and every direction after it was lost */
+      LOGE("[sound] the car's source for directions has stopped playing: speech is mixed into the music until the setting is chosen anew");
+      guide_silent(); stop = 1;
+      if (!came) {                                     /* nothing of it was heard: from the beginning, then */
+        lock_in(&lk);
+        for (int s = 0; s < 2; s++) { ring *r = &rings[s ? AA_SPEECH : AA_GUIDANCE]; if (ring_in(r) - from[s] <= RING) { ring_set_out(r, from[s]); r->playing = 0; } }
+        lock_out(&lk);
+      }
+    }
     if (k >= 0 && !stop) {
       memset(mix, 0, sizeof mix);
-      lock_in(&voice_lk); any = add(AA_GUIDANCE, mix, V_FRAMES, 16000, voice_level()) | add(AA_SPEECH, mix, V_FRAMES, 16000, voice_level()); lock_out(&voice_lk);
+      lock_in(&voice_lk); any = own(AA_GUIDANCE, mix) | own(AA_SPEECH, mix); lock_out(&voice_lk);
       if (any) {
         for (int i = 0; i < V_FRAMES; i++) v_samples[k][i] = (short)(mix[2 * i] > 32767 ? 32767 : mix[2 * i] < -32768 ? -32768 : mix[2 * i]);
         v_header[k].flags &= ~(DWORD)DONE;
-        if (w_write(out, &v_header[k], sizeof v_header[k])) { LOGE("[sound] the source for directions takes nothing"); stop = 1; } else played += 20;
+        if (w_write(out, &v_header[k], sizeof v_header[k])) { LOGE("[sound] the source for directions takes nothing"); stop = 1; } else { played += 20; back--; }
       }
     }
     if (stop || (all && !any && now - talked > 1500)) {      /* said, or the phone listens now: the rest of it is mixed */
       if (w_reset) w_reset(out);
       if (w_unprepare) for (int i = 0; i < V_BUFFERS; i++) w_unprepare(out, &v_header[i], sizeof v_header[i]);
       w_close(out); out = 0;
-      guide_give_back();
+      guide_give_back(); beside(0);
       LOGD("[sound] %u ms of speech were played on the car's source for directions", played);
       voice_set(stop ? V_MIX : V_IDLE);
       continue;

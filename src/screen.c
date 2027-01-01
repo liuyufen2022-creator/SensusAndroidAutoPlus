@@ -33,12 +33,13 @@ enum {
 GL(X)
 #undef X
 
-static volatile int px, py, pw, ph, shown = 10000, holes[5];       /* shown: how much of its height; holes: two centres and the radius */
+static volatile int px, py, pw, ph, shown = 10000, holes[6];       /* shown: how much of its height; holes: two centres, the radius, and 1 for a third beside the first, as far off as the second */
 static volatile u32 place_seq, holes_seq;
 static int state;                                      /* 0 not set up, 1 ready, -1 it cannot be done */
 static unsigned program[2], texture[2];                /* the second leaves the holes out */
 static int at_part[2], at_hole[3];
 static int tex_w, tex_h;
+static u32 tex_seq;                                    /* the number of the picture that is in the textures */
 volatile unsigned screen_drawn;
 
 int screen_start(void)
@@ -59,12 +60,12 @@ void screen_place(int x, int y, int w, int h, int part)
   px = x; py = y; pw = w; ph = h; shown = part;
   __atomic_store_n(&place_seq, s + 2, __ATOMIC_RELEASE);
 }
-void screen_holes(int x1, int y1, int x2, int y2, int r)
+void screen_holes(int x1, int y1, int x2, int y2, int r, int third)
 {
   u32 s = __atomic_load_n(&holes_seq, __ATOMIC_RELAXED);
   __atomic_store_n(&holes_seq, s + 1, __ATOMIC_RELEASE);
   __sync_synchronize();
-  holes[0] = x1; holes[1] = y1; holes[2] = x2; holes[3] = y2; holes[4] = r;
+  holes[0] = x1; holes[1] = y1; holes[2] = x2; holes[3] = y2; holes[4] = r; holes[5] = third;
   __atomic_store_n(&holes_seq, s + 2, __ATOMIC_RELEASE);
 }
 
@@ -82,7 +83,7 @@ static const char holes_text[] =                       /* the same, with a soft 
   "precision mediump float; uniform sampler2D y; uniform sampler2D c; uniform highp vec2 a; uniform highp vec2 b; uniform highp vec2 r; varying highp vec2 v;"
   "void main() {"
   "  mediump float l = (texture2D(y, v).r - 0.0627) * 1.1644; mediump vec2 d = texture2D(c, v).ra - 0.502;"
-  "  highp float far = min(distance(gl_FragCoord.xy, a), distance(gl_FragCoord.xy, b)); mediump float k = clamp(far - r.x + 0.5, 0.0, 1.0);"
+  "  highp float far = min(min(distance(gl_FragCoord.xy, a), distance(gl_FragCoord.xy, b)), distance(gl_FragCoord.xy, a + (a - b) * r.y)); mediump float k = clamp(far - r.x + 0.5, 0.0, 1.0);"
   "  gl_FragColor = vec4(clamp(vec3(l + 1.596 * d.y, l - 0.3918 * d.x - 0.813 * d.y, l + 2.0172 * d.x), 0.0, 1.0) * k, k);"
   "}";
 
@@ -140,8 +141,8 @@ void screen_draw(void)
 {
   static const float corners[] = { -1, -1, 1, -1, -1, 1, 1, 1 };
   static const unsigned switches[] = { BLEND, DEPTH, SCISSOR, CULL, STENCIL };
-  static u32 told, slow;
-  int fresh = 0, x = 0, y = 0, w = 0, h = 0, sh = 10000, r = 0, h0 = 0, h1 = 0, h2 = 0, h3 = 0;
+  static u32 told, slow, rows_given, rows_all;
+  int fresh = 0, x = 0, y = 0, w = 0, h = 0, sh = 10000, r = 0, h0 = 0, h1 = 0, h2 = 0, h3 = 0, third = 0;
   int cw = 0, ch = 0, view[4], prog, buffer, unit, bound, bound1, attrib, align, mix[4], ok = 0;
   for (int tries = 0; tries < 4; tries++) {
     u32 s1 = __atomic_load_n(&place_seq, __ATOMIC_ACQUIRE);
@@ -155,7 +156,7 @@ void screen_draw(void)
   for (int tries = 0; tries < 4; tries++) {
     u32 s1 = __atomic_load_n(&holes_seq, __ATOMIC_ACQUIRE);
     if (s1 & 1) continue;
-    h0 = holes[0]; h1 = holes[1]; h2 = holes[2]; h3 = holes[3]; r = holes[4];
+    h0 = holes[0]; h1 = holes[1]; h2 = holes[2]; h3 = holes[3]; r = holes[4]; third = holes[5];
     __sync_synchronize();
     if (__atomic_load_n(&holes_seq, __ATOMIC_ACQUIRE) == s1) { ok = 1; break; }
   }
@@ -187,22 +188,28 @@ void screen_draw(void)
     glUseProgram(program[with]);
     glUniform2fv(at_part[with], 1, part);
     if (with) {
-      float a[2] = { (float)h0, (float)(view[3] - h1) }, b[2] = { (float)h2, (float)(view[3] - h3) }, c[2] = { (float)r, 0 };
+      float a[2] = { (float)h0, (float)(view[3] - h1) }, b[2] = { (float)h2, (float)(view[3] - h3) }, c[2] = { (float)r, (float)third };
       glUniform2fv(at_hole[0], 1, a); glUniform2fv(at_hole[1], 1, b); glUniform2fv(at_hole[2], 1, c);
       for (int i = 0; i < 4; i++) glGetIntegerv((unsigned)(BLEND_DST + i), &mix[i]);
       glBlendFuncSeparate(ONE, ONE_MINUS_ALPHA, ONE, ONE_MINUS_ALPHA);
       glEnable(BLEND);
     }
     glPixelStorei(ALIGNMENT, 4);
-    int news = cw != tex_w || ch != tex_h;
+    int news = cw != tex_w || ch != tex_h, top = 0, bottom = ch;
+    u32 seq = 0;
+    if (!video_rows(news ? 0 : tex_seq, &seq, &top, &bottom) || bottom > ch) { top = 0; bottom = ch; }      /* only the rows that are other than what the textures hold */
+    int ctop = top / 2, cbottom = (bottom + 1) / 2;
+    if (cbottom > ch / 2) cbottom = ch / 2;
     glActiveTexture(TEXTURE0 + 1);
     glBindTexture(TEXTURE_2D, texture[1]);
     if (news) glTexImage2D(TEXTURE_2D, 0, LUMINANCE_ALPHA, cw / 2, ch / 2, 0, LUMINANCE_ALPHA, UNSIGNED_BYTE, uv);
-    else if (fresh) glTexSubImage2D(TEXTURE_2D, 0, 0, 0, cw / 2, ch / 2, LUMINANCE_ALPHA, UNSIGNED_BYTE, uv);
+    else if (ctop < cbottom) glTexSubImage2D(TEXTURE_2D, 0, 0, ctop, cw / 2, cbottom - ctop, LUMINANCE_ALPHA, UNSIGNED_BYTE, uv + (size_t)ctop * (size_t)(cw / 2) * 2);
     glActiveTexture(TEXTURE0);
     glBindTexture(TEXTURE_2D, texture[0]);
     if (news) glTexImage2D(TEXTURE_2D, 0, LUMINANCE, cw, ch, 0, LUMINANCE, UNSIGNED_BYTE, luma);
-    else if (fresh) glTexSubImage2D(TEXTURE_2D, 0, 0, 0, cw, ch, LUMINANCE, UNSIGNED_BYTE, luma);
+    else if (top < bottom) glTexSubImage2D(TEXTURE_2D, 0, 0, top, cw, bottom - top, LUMINANCE, UNSIGNED_BYTE, luma + (size_t)top * (size_t)cw);
+    tex_seq = seq;
+    rows_given += news ? (u32)ch : (u32)(bottom - top); rows_all += (u32)ch;
     if (news) { tex_w = cw; tex_h = ch; LOG("[screen] textures of %dx%d, OpenGL error %u", cw, ch, glGetError()); }
     glViewport(x, view[3] - y - h, w, h);            /* OpenGL counts from the bottom */
     glBindBuffer(ARRAY_BUFFER, 0);
@@ -210,7 +217,7 @@ void screen_draw(void)
     glVertexAttribPointer(0, 2, FLOAT, 0, 0, corners);
     glDrawArrays(TRIANGLE_STRIP, 0, 4);
     if (with) { glDisable(BLEND); glBlendFuncSeparate((unsigned)mix[1], (unsigned)mix[0], (unsigned)mix[3], (unsigned)mix[2]); }
-    if (fresh) screen_drawn++;
+    if (fresh) { screen_drawn++; video_drawn(t, GetTickCount()); }
     if (first) LOG("[screen] first picture drawn at %d,%d %dx%d, window %dx%d, OpenGL error %u", x, y, w, h, view[2], view[3], glGetError());
   }
 
@@ -227,5 +234,5 @@ void screen_draw(void)
   glViewport(view[0], view[1], view[2], view[3]);
   t = GetTickCount() - t;
   if (t > 25) slow++;
-  if (++told == 600) { LOGD("[screen] of 600 pictures %u took more than 25 ms to hand to OpenGL", slow); told = slow = 0; }
+  if (++told == 600) { LOGD("[screen] of 600 pictures %u took more than 25 ms to hand to OpenGL; %u of 100 rows had to be given", slow, rows_all ? rows_given / (rows_all / 100 + 1) : 0); told = slow = 0; rows_given = rows_all = 0; }
 }

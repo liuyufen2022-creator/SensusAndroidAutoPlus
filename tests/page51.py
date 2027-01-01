@@ -46,14 +46,14 @@ Item {
     property var home: ({ safeX: 8, safeY: 320, safeWidth: 748, safeHeight: 576, freeY: 499, layoutState: 3, viewX: 8, viewY: 499, viewWidth: 748, viewHeight: 397, knobSize: 76, knobY: 511, fullX: 668, gearX: 580 })
     property var steps: [
         function () { check("both files load", l.status === Loader.Ready && r.status === Loader.Ready, ""); put(full); put({ version: "0.1.0", identity: 2 }) },
-        function () { looks("a broken stick certificate", ["headunit.crt", "内置证书", "你的证书不可用"]); put({ identity: 1, head: "连接你的手机", detail: "插上并解锁（如果已经插着，拔掉再插一次），或让车机连手机的 Wi-Fi 热点。" }) },
-        function () { looks("waiting", ["连接你的手机", "重试", "Start head unit server"]); put({ leaf: 1 }) },
-        function () { looks("settings", ["设置", "1080p", "分辨率"]); check("it is dark", Qt.colorEqual(p.back, "#131314"), p.back); put({ leaf: 2, lines: "one\\ntwo\\nthree" }) },
+        function () { looks("a broken stick certificate", ["headunit.crt", "built-in certificate", "Your certificate cannot be used"]); put({ identity: 1, head: "Connect your phone", detail: "Plug it in (if it is, take it out and put it in again), or put the car on the phone's Wi-Fi hotspot." }) },
+        function () { looks("waiting", ["Connect your phone", "Try again", "How to connect"]); put({ leaf: 1 }) },
+        function () { looks("settings", ["Settings", "1080p", "Resolution"]); check("it is dark", Qt.colorEqual(p.back, "#131314"), p.back); put({ leaf: 2, lines: "one\\ntwo\\nthree" }) },
         function () { looks("log", ["three", "Android Auto+ 0.1.0"]); put({ leaf: 0, connected: 1, stage: 3 }) },
-        function () { check("the step is kept", p.got === 3, p.got); looks("connecting", ["授权"]); put({ stage: 8, head: "连接未成功", detail: "手机不收数据" }) },
-        function () { looks("failed", ["连接未成功"]); check("still the third step", p.got === 3, p.got); put({ stage: 6, guiding: 1, sign: 2, distance: "350 m", turn: "Turn left onto a street with a long name in the old town", songTitle: "A song with a long name that does not fit", songArtist: "Somebody", playing: 1 }) },
-        function () { looks("connected", ["350 m", "Somebody", "回到 Android Auto"]); put({ videoBad: 2 }) },
-        function () { looks("left alone", ["仍然尝试"]); put({ videoBad: 0, projecting: 1 }) },
+        function () { check("the step is kept", p.got === 3, p.got); looks("connecting", ["Consent"]); put({ stage: 8, head: "It did not work", detail: "The phone takes no data" }) },
+        function () { looks("failed", ["It did not work"]); check("still the third step", p.got === 3, p.got); put({ stage: 6, guiding: 1, sign: 2, distance: "350 m", turn: "Turn left onto a street with a long name in the old town", songTitle: "A song with a long name that does not fit", songArtist: "Somebody", playing: 1 }) },
+        function () { looks("connected", ["350 m", "Somebody", "Back to Android Auto"]); put({ videoBad: 2 }) },
+        function () { looks("left alone", ["Try anyway"]); put({ videoBad: 0, projecting: 1 }) },
         function () { var n = 0; each(p, function (c) { if (c.text) n++ }); check("nothing over the picture", p.showing && n === 0, n); put(home) },
         function () { var n = 0, s = []; each(p, function (c) { if (c.text) n++; if (c.sourceSize !== undefined && c.status === Image.Ready) s.push(String(c.source).replace(/.*\\//, "")) })
             check("small: the turn above the picture, a gear and full screen", p.showing && n === 2 && s.join() === "sign2.png,settings.png,full.png", n + " " + s.join()); looks("above it", ["350 m", "Turn left"]); put({ guiding: 0 }) },
