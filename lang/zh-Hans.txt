@@ -1,22 +1,6 @@
 ; 繁體中文（台灣）. AI-assisted translation, reviewed on simulated screens. See "Other languages" in docs/DETAILS.md
 
 ; The next turn, on the driver display and the head-up display
-Straight on = 直行
-Left = 左转
-Right = 右转
-Slight left = 稍向左转
-Slight right = 稍向右转
-Sharp left = 向左急转
-Sharp right = 向右急转
-U-turn left = 向左回转
-U-turn right = 向右回转
-Keep left = 靠左行驶
-Keep right = 靠右行驶
-Merge = 并线
-Roundabout = 环岛
-Ferry = 乘轮渡
-Arriving = 即将抵达
-exit %d = 第 %d 个出口
 
 ; The app's pages
 Home = 主页
@@ -125,61 +109,6 @@ The change shows after that. Music stops for a few seconds. = 重新连接之后
 Reconnect = 重新连接
 
 ; What the app says while it connects
-Starting = 正在启动
-Connect your phone = 连接你的手机
-Plug it in with a USB cable and unlock it. = 用 USB 数据线插上并解锁。
-Plug it in and unlock it, or put the car on the phone's Wi-Fi hotspot. = 插上并解锁，或让车机连手机的 Wi-Fi 热点。
-The unit's USB driver for phones cannot be opened: only Wi-Fi is possible. = 车机的手机 USB 驱动打不开：只能用 Wi-Fi。
-Phone found = 已找到手机
-Phone connected = 手机已连接
-Phone connected over Wi-Fi = 手机已通过 Wi-Fi 连接
-Asking it for Android Auto ... = 正在向它请求 Android Auto ……
-Asking it for Android Auto once more ... = 再向它请求一次 Android Auto ……
-No answer yet. If the car has another USB socket, try that one: often only one of them does Android Auto. = 还没有应答。如果车上有另一个 USB 口，换那个试试：往往只有一个口能跑 Android Auto。
-Giving the car a moment to switch it over ... = 给车机一点时间切换 ……
-Taking it over from the car ... = 正在从车机手里接管它 ……
-The car's own Android Auto has it. Unplug the phone and plug it in again. = 车机自带的 Android Auto 占用了它。拔掉手机再重新插上。
-This is an iPhone = 这是一台 iPhone
-Android Auto needs an Android phone. = Android Auto 需要安卓手机。
-This device has no serial number = 这台设备没有序列号
-The unit cannot ask it for Android Auto. = 车机没法向它请求 Android Auto。
-The phone does not switch to Android Auto = 手机没有切换到 Android Auto
-If the car has another USB socket, try that one: often only one of them does Android Auto. Otherwise unlock the phone, or try another cable. = 如果车上有另一个 USB 口，换那个试试：往往只有一个口能跑 Android Auto。否则解锁手机，或换一根数据线。
-Unlock it, allow Android Auto, and try another cable. Then press Try again. = 解锁手机，允许 Android Auto，再换一根数据线。然后按“重试”。
-phone_address in the settings is not an address. = settings 里的 phone_address 不是一个地址。
-The phone is on the Wi-Fi. On it, open Android Auto's settings, menu: Start head unit server. = 手机在 Wi-Fi 上。在手机上打开 Android Auto 的设置，菜单：Start head unit server（启动车机服务器）。
-Wi-Fi: %s (error %d). = Wi-Fi：%s（错误 %d）。
-no answer = 没有应答
-this unit's firewall does not permit it = 车机的防火墙不允许
-no way there = 过不去
-failed = 失败
-Greeting the phone = 正在连接手机
-Look at the phone: it may ask for permission. = 请看一下手机：它可能会要求授权。
-Securing the connection = 正在加密连接
-Waiting for the phone's consent = 等待手机确认
-Telling the phone about this screen = 正在告诉手机屏幕的情况
-Opening the channels = 正在打开通道
-Disconnected = 已断开
-It did not work = 连接未成功
-The phone did not accept the app's own certificate. The log has its answer. = 手机不接受应用自带的证书。日志里有它的答复。
-The phone did not accept the certificate from your USB stick. The log has its answer. = 手机不接受你 U 盘里的证书。日志里有它的答复。
-The phone does not answer. In its Android Auto settings, menu: Stop head unit server, then Start head unit server. Then press Try again. = 手机没有应答。在手机的 Android Auto 设置里，菜单：Stop head unit server（停止车机服务器），再 Start head unit server（启动车机服务器）。然后按“重试”。
-no answer to our greeting. Another program (the car's own Android Auto) may be talking to the phone, or the phone waits for its user = 连接没有应答。可能有另一个程序（车机自带的 Android Auto）在跟手机说话，或者手机在等它的用户操作。
-the TLS handshake does not go on = TLS 握手进行不下去
-no word after the authentication: a phone that does not accept our certificate goes quiet here = 认证之后没有下文：不接受我们证书的手机会在这里没声音
-the phone does not answer = 手机没有应答
-the phone opens no picture channel = 手机没有打开画面通道
-nothing heard from the phone any more = 再也听不到手机的动静
-the phone said goodbye = 手机说了再见
-goodbye said = 已道别
-stopped = 已停止
-started again = 又启动了
-the phone was unplugged = 手机被拔掉了
-the phone takes no data = 手机不收数据
-the Wi-Fi connection has broken = Wi-Fi 连接断了
-the Wi-Fi connection has ended = Wi-Fi 连接结束了
-the car's own Android Auto was reading from the phone as well = 车机自带的 Android Auto 也在读手机
-the USB driver gives nothing but errors = USB 驱动只会报错
 
 ; Newer ones: the sound of the car or the phone, the microphone, wireless adapters
 Sound = 声音
@@ -189,9 +118,6 @@ Stays on = 继续播放
 Mic channel = 麦克风声道
 Shared = 共用
 At next start = 下次启动时
-The phone or its adapter is not ready. It is asked again by itself, or at once with Try again. = 手机或其转接器还没就绪。系统会自动再要一次，或按“重试”立即再要。
-The phone or its adapter is not ready. Press Try again, or plug it in again. = 手机或其转接器还没就绪。按“重试”，或重新插上。
-The phone or adapter refused the connection. It may not accept the certificate. Check the log. = 手机或转接器拒绝了连接，可能是不接受证书。看日志。
 Map motion = 地图动态
 Off = 一般
 Smooth = 流畅
@@ -210,8 +136,4 @@ Close = 关闭
 Phone link = 手机互联
 CarLife = CarLife
 CarLife is connected = CarLife 已连接
-Wi-Fi is not ready. = Wi-Fi 还没就绪。
-The car is not in a Wi-Fi network. Join the phone's hotspot, or put the phone in the car's hotspot. = 车机不在任何 Wi-Fi 网络里。让车机连手机的热点、手机连车机的热点，或让两者连同一个路由器的 Wi-Fi。
-The phone is on the Wi-Fi, but it does not listen for CarLife. Open CarLife / Car+ / CarWith on the phone and choose the wireless connection to this car. = 手机在 Wi-Fi 上，但没有在监听 CarLife。在手机上打开 CarLife、Car+ 或 CarWith，选择到这台车的无线连接。
-No phone with CarLife on this Wi-Fi network. Open CarLife / Car+ / CarWith on the phone and choose the wireless connection to this car. = 这个 Wi-Fi 网络里没有开着 CarLife 的手机。在手机上打开 CarLife、Car+ 或 CarWith，选择到这台车的无线连接。
 CarLife over Wi-Fi: join the car and the phone to the same Wi-Fi network (the phone's hotspot is easiest), then open CarLife, Car+ or CarWith on the phone and start the connection to this car. = Wi-Fi 版 CarLife：让手机和车机在同一个网络里——车机连手机的热点、手机连车机的热点，或两者连同一个路由器的 Wi-Fi。在手机上打开 CarLife、Car+ 或 CarWith，发起到这台车的无线连接。

@@ -27,12 +27,6 @@ texts = set(re.findall(r'plane\.tr\("([^"]+)"\)', source("qml", "main.qml") + so
 page = re.sub(r"(?<!:)//.*", "", source("qml", "main.qml") + source("qml", "NumberKeys.qml"))
 for at in re.finditer(r"\b(?:name|hint|label|texts|model|\? \"Width\")(?::|(?= : \"Height))([^;\n]*(?:\n\s*: now[^\n]*)?)", page): texts |= set(literals(at.group(1)))
 texts |= {"Width", "Height", "Next", "Del"}
-hint = re.search(r'#define HINT "(.*?)"', source("src", "usb.c")).group(1)
-c = re.sub(r'"\s*"', "", source("src", "usb.c").replace(" HINT ", ' "%s" ' % hint).replace("HINT", '"%s"' % hint)) + source("src", "session.c") + re.sub(r"LOG\(.*", "", source("src", "net.c"))
-for at in re.finditer(r"\bui_link\(\d, ([^;]*);|session_drop\(([^;]*);|heads\[\] = \{([^}]*)\}|fmt\((?:text, cap|d, sizeof d), ([^;]*);|int meaning|return e == 10061([^;]*);", c): texts |= set(literals(" ".join(x or "" for x in at.groups())))
-core = source("core", "aa.c")
-texts |= set(literals(re.search(r"late\[\] = \{(.*?)\};", core, re.S).group(1))) | set(re.findall(r'set_stage\(s, AA_ENDED, "([^"]+)"', core)) | {"nothing heard from the phone any more"}
-texts |= set(literals(re.search(r"words\[AA_SIGNS\] = \{(.*?)\}", source("src", "dim.c"), re.S).group(1))) | {"exit %d"}
 # what is the same everywhere, a number, or for who has written that setting by hand
 texts -= {"", "%s", "+", "\\u2212", "-10", "-1", "+1", "+10", "Wi-Fi", "DPI", " dpi", "30", "60", "480p", "720p", "1080p", "Android Auto", "home", "settings", "log", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
           "Waiting for the car to switch it over (take_over = 0).", "refused: the phone is there, but its head unit server is not started"}
@@ -79,10 +73,11 @@ LOOKS = [("no certificate", dict(identity=3)), ("a wrong one", dict(identity=2))
          ("a question: anew", dict(leaf=1, asking=2)), ("a question: how to connect", dict(asking=4)), ("a question: how to connect, cable only", dict(asking=4, wireless=0)), ("a question: weak", dict(leaf=1, asking=3)), ("driver", dict(leaf=1, side=1)), ("driver, all", dict(leaf=1, side=1, turnCard=0, mapSong=1)), ("driver, a test", dict(leaf=1, side=1, mapTouch=1)),
          ("driver, held", dict(leaf=1, side=1, mapHeld=1)), ("driver, song held", dict(leaf=1, side=1, mapHeld=1, mapSong=1, songAlone=1)), ("driver, another view", dict(leaf=1, side=1, mapView=0)), ("driver, small", dict(leaf=1, side=1, smallDisplay=1)), ("driver, off", dict(leaf=1, side=1, map=0)), ("driver, the song alone on an IHU 3.0", dict(leaf=1, side=1, mapSong=1, songAlone=1, oldUnit=1)),
          ("advanced", dict(leaf=1, advanced=True)), ("advanced, a size", dict(leaf=1, advanced=True, mapArea=3)), ("advanced, an IHU 3.0", dict(leaf=1, advanced=True, oldUnit30=1)), ("size keys", dict(leaf=1, keys=1)), ("tile, connected", dict(SMALL, stage=6, connected=1)), ("tile, no certificate", dict(SMALL, identity=2))]
-heads = ["Starting", "Connect your phone", "Phone found", "Phone connected", "Phone connected over Wi-Fi", "This is an iPhone", "This device has no serial number", "The phone does not switch to Android Auto", "No certificate could be loaded",
-         "Greeting the phone", "Securing the connection", "Waiting for the phone's consent", "Telling the phone about this screen", "Opening the channels", "Disconnected", "It did not work"]
+# the heads the program really sends: the C side is Chinese directly in this fork
+heads = sorted(set(re.findall(r'ui_link\(\d, "([^"]+)"', source("src", "usb.c"))) |
+               set(literals(re.search(r"heads\[\] = \{([^}]*)\}", source("src", "session.c"), re.S).group(1))))
 qml = "".join(source("qml", f) for f in os.listdir(os.path.join(HERE, "qml")) if f.endswith(".qml")); signs = set(literals(re.search(r"words\[AA_SIGNS\] = \{(.*?)\}", source("src", "dim.c"), re.S).group(1)))
-details = sorted(t for t in texts - set(heads) - signs if len(t) > 6 and '"%s"' % t not in qml and "%" not in t and t not in ("no answer", "no way there", "failed", "this unit's firewall does not permit it"))
+details = sorted(t for t in texts - set(heads) - signs if len(t) > 6 and "%" not in t and t not in ("no answer", "no way there", "failed", "this unit's firewall does not permit it"))
 
 
 def all_texts(item):
@@ -103,7 +98,7 @@ def wrong(w, seen):
     bad, known, boxes = [], set(w.values()) | {"„Wi-Fi“"}, []
     for x in all_texts(root):
         t = str(x.property("text")); b = box(x); seen.add(t); up = x.parentItem()
-        if t not in known and re.search(r"[A-Za-z]{2}", t) and t not in ("Wi-Fi", "DPI", "Android Auto", "480p", "720p", "1080p", "Android Auto+", "Android Auto+ 1") and not any(re.fullmatch(re.escape(k).replace("%d", r"\d+"), t) for k in known if "%d" in k) \
+        if t not in known and re.search(r"[A-Za-z]{2}", t) and not re.search(r"[\u4e00-\u9fff]", t) and t not in ("Wi-Fi", "DPI", "Android Auto", "480p", "720p", "1080p", "Android Auto+", "Android Auto+ 1") and not any(re.fullmatch(re.escape(k).replace("%d", r"\d+"), t) for k in known if "%d" in k) \
            and not all(p in known for p in t.split("\n\n")): bad.append("English: " + t)
         c = up
         while c is not None and c.property("radius") != 24: c = c.parentItem()
