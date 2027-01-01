@@ -87,14 +87,14 @@ int session_silent(void) { return silent; }
 
 static void show_stage(int stage, const char *why)
 {
-  static const char *const heads[] = { "", "正在问候手机", "正在加密连接", "等待手机确认", "正在告诉手机屏幕的情况", "正在打开通道", "Android Auto" };
+  static const char *const heads[] = { "", "正在连接手机", "正在加密连接", "等待手机确认", "正在告诉手机屏幕的情况", "正在打开通道", "Android Auto" };
   char d[260];
   if (stage >= AA_VERSION && stage <= AA_RUNNING) { ui_link(1, heads[stage], stage == AA_VERSION ? "请看一下手机：它可能会要求授权。" : ""); goto out; }
   if (stage == AA_ENDED) { ui_link(1, "已断开", why); goto out; }
   if (stage != AA_FAILED) goto out;
   if (has(why, "证书") || has(why, "警报 4"))
     fmt(d, sizeof d, "手机不接受%s。日志里有它的答复。", session_built_in() ? "应用自带的证书" : "你 U 盘里的证书");
-  else if (by_air && has(why, "问候没有应答")) {   /* its server is still busy with a visitor that has gone */
+  else if (by_air && has(why, "连接没有应答")) {   /* its server is still busy with a visitor that has gone */
     silent = 1;
     fmt(d, sizeof d, "手机没有应答。在手机的 Android Auto 设置里，菜单：Stop head unit server（停止车机服务器），再 Start head unit server（启动车机服务器）。然后按“重试”。");
   }

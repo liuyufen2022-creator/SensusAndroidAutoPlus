@@ -975,7 +975,7 @@ static int key(aa *s, int code, int down, int held);
 void aa_tick(aa *s)
 {
   static const u32 patience[] = { 0, 25000, 15000, 15000, 15000, 20000 };
-  static const char *const late[] = { "", "问候没有应答。可能有另一个程序（车机自带的 Android Auto）在跟手机说话，或者手机在等它的用户操作",
+  static const char *const late[] = { "", "连接没有应答。可能有另一个程序（车机自带的 Android Auto）在跟手机说话，或者手机在等它的用户操作",
     "TLS 握手进行不下去", "认证之后没有下文：不接受我们证书的手机会在这里没声音", "手机没有应答", "手机没有打开画面通道" };
   if (!live(s)) return;
   u32 now = s->host.ms(s->host.ctx);

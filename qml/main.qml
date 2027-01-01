@@ -229,7 +229,7 @@ Item {
                 Row {                              // how far the connection is
                     x: 28; y: 268; spacing: 8; visible: !plane.lacking
                     Repeater {
-                        model: ["连接", "问候", "加密", "授权", "配置", "通道", "运行"]
+                        model: ["连接", "接收", "加密", "授权", "配置", "通道", "运行"]
                         Item {
                             width: (status.width - 56 - 48) / 7; height: 32
                             property int reached: plane.stage === 6 ? 7 : Math.max(plane.got, plane.connected)
