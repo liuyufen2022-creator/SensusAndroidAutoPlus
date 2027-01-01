@@ -338,7 +338,7 @@ Item {
                     Text {
                         objectName: "homeDetail"
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 580; horizontalAlignment: Text.AlignHCenter; visible: text !== ""; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight; textFormat: Text.PlainText
+                        width: 640; horizontalAlignment: Text.AlignHCenter; visible: text !== ""; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight; textFormat: Text.PlainText
                         color: plane.soft; font.pixelSize: 24; lineHeight: 1.15
                         text: plane.videoBad === 2 ? plane.tr("The last run ended while the car's video decoder was starting, so it is left alone. Try it only when parked.")
                             : plane.videoBad === 3 ? plane.tr("The car's video decoder does not start. Unplug the phone, wait ten seconds and plug it in again.")
@@ -471,7 +471,7 @@ Item {
                         Choice { visible: plane.fixedPicture === 0; width: parent.width; height: rows.lineHeight; name: "FPS"; values: [30, 60]; texts: ["30", "60"]; now: plane.fps; onPicked: { if (value !== now) { plane.command(4, value); plane.askAnew(); } } }
                     }
                 }
-                Choice { width: parent.width; height: rows.lineHeight; frameWidth: 560; name: "Language"; values: [0, 1, 2, 3, 4]; texts: ["English", "简体中文", "繁體中文", "Polski", "Lietuvių"]; now: plane.langNow; onPicked: plane.command(43, value) }
+                Choice { width: parent.width; height: rows.lineHeight; frameWidth: 540; nameSize: 22; name: "Language"; values: [0, 1, 2, 3, 4]; texts: ["English", "简体中文", "繁體中文", "Polski", "Lietuvių"]; now: plane.langNow; onPicked: plane.command(43, value) }
                 Row {
                     width: parent.width; spacing: parent.spacing
                     Flip { objectName: "wifi"; visible: !plane.wireless; width: (parent.width - parent.spacing) / 2; height: rows.cardHeight; name: "Wi-Fi"; hint: "Cable only"; now: plane.wireless; onPicked: plane.command(8, value) }      // as the microphone below
@@ -614,7 +614,7 @@ Item {
                     id: three
                     width: parent.width
                     Choice { objectName: "keepRadio"; visible: plane.oldUnit30 === 0; width: parent.width; height: 59; name: "Car audio"; values: [0, 1, 2]; texts: ["Stops", "Stays on", "Car's own"]; now: plane.keepRadio; onPicked: plane.command(35, value) }
-                    Choice { objectName: "voiceSource"; visible: plane.oldUnit30 === 0; width: parent.width; height: 59; name: "Voice channel"; values: [0, 1]; texts: ["With music", plane.voiceLater && plane.voiceSource ? "At next start" : "Car's own"]; now: plane.voiceSource; onPicked: plane.command(22, value) }
+                    Choice { objectName: "voiceSource"; visible: plane.oldUnit30 === 0; width: parent.width; height: 59; nameSize: 24; name: "Voice channel"; values: [0, 1]; texts: ["With music", plane.voiceLater && plane.voiceSource ? "At next start" : "Car's own"]; now: plane.voiceSource; onPicked: plane.command(22, value) }
                     Choice { objectName: "micClaim"; visible: plane.oldUnit30 === 0; width: parent.width; height: 59; name: "Mic channel"; values: [0, 1]; texts: ["Shared", "Car's own"]; now: plane.micClaim; onPicked: plane.command(37, value) }
                     Choice { objectName: "callsQuiet"; width: parent.width; height: 59; name: "Call warning"; values: [1, 0]; texts: ["Off", "On"]; now: plane.callsQuiet; onPicked: plane.command(40, value) }
                     Choice { objectName: "carPosition"; visible: plane.oldUnit30 === 0; width: parent.width; height: 62; name: "Position"; values: [0, 1]; texts: ["Phone", "Car"]; now: plane.carPosition; onPicked: { if (value !== now) { plane.command(28, value); plane.askAnew(); } } }
@@ -623,7 +623,7 @@ Item {
             Text { text: plane.tr("Driver display"); color: plane.soft; font.pixelSize: 27 }
             Card {
                 objectName: "turnPictures"; width: parent.width; height: 72
-                Choice { width: parent.width; height: 72; name: "Roundabouts"; values: [0, 1]; texts: ["Drawn here", "App's picture"]; now: plane.turnPictures; onPicked: plane.command(24, value) }
+                Choice { width: parent.width; height: 72; nameSize: 24; name: "Roundabouts"; values: [0, 1]; texts: ["Drawn here", "App's picture"]; now: plane.turnPictures; onPicked: plane.command(24, value) }
             }
             Card {
                 objectName: "mapSmooth"; visible: plane.oldUnit30 === 1 && rows.mapped

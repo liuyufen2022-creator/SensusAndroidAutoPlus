@@ -9,12 +9,13 @@ Item {
     property int now: 0
     property int at: 0
     property int frameWidth: 480                         // a row with many values asks for a wider frame
+    property int nameSize: 27                           // a long name in a wide frame asks for a smaller one
     signal picked(int value)
     function look() { for (var i = 0; i < values.length; i++) if (values[i] === now) at = i; }
     onNowChanged: look()
     onValuesChanged: look()
     height: 80
-    Text { x: 24; height: parent.height; verticalAlignment: Text.AlignVCenter; text: plane.tr(me.name); color: plane.ink; font.pixelSize: 27 }
+    Text { x: 24; height: parent.height; verticalAlignment: Text.AlignVCenter; text: plane.tr(me.name); color: plane.ink; font.pixelSize: me.nameSize }
     Rectangle {
         id: frame
         property real part: (width - 8) / Math.max(1, me.values.length)

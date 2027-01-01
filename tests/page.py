@@ -44,9 +44,9 @@ pics = set(re.findall(r'"icons/([\w-]+\.png)"', text)) | {n + ".png" for n in ("
 check("every picture is there", pics <= set(os.listdir(os.path.join(HERE, "qml", "icons"))), pics - set(os.listdir(os.path.join(HERE, "qml", "icons"))))
 
 app = QGuiApplication([])
-for f in ("C:/Windows/Fonts/segoeui.ttf",):
+for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/msyh.ttc"):
     if os.path.exists(f): QFontDatabase.addApplicationFont(f)
-app.setFont(QFont("Segoe UI"))
+app.setFont(QFont("Microsoft YaHei" if os.path.exists("C:/Windows/Fonts/msyh.ttc") else "Segoe UI"))
 view = QQuickView()
 warnings = []
 view.engine().warnings.connect(lambda ws: warnings.extend(w.toString() for w in ws))
