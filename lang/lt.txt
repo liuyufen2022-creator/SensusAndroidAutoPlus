@@ -123,10 +123,10 @@ Reconnect = Prijungti
 
 ; Newer ones: the sound of the car or the phone, the microphone, wireless adapters
 Sound = Garsas
-Car audio = Automobilio garsas
+Car audio = Garsas
 Stops = Nutyla
 Stays on = Groja toliau
-Mic channel = Mikrofono kanalas
+Mic channel = Mikrofonas
 Shared = Bendras
 At next start = Kitą kartą
 
@@ -134,14 +134,14 @@ At next start = Kitą kartą
 The phone is not connected to the car's Bluetooth: calls will not go through the car. = Telefonas neprijungtas prie automobilio „Bluetooth“: skambučiai neis per automobilį.
 Don't show again = Daugiau nerodyti
 OK = Gerai
-Call warning = Įspėjimas dėl skambučių
+Call warning = Įspėjimas
 On = Įjungta
 AA = AA
 How to connect = Kaip prisijungti
 Close = Užverti
 
 ; CarLife+ (Xiaomi CarWith, OPPO Car+, vivo Jovi InCar, Baidu CarLife+)
-Phone link = Ryšys su telefonu
+Phone link = Ryšys
 CarLife = CarLife
 CarLife is connected = „CarLife“ prijungta
 CarLife over Wi-Fi: join the car and the phone to the same Wi-Fi network (the phone's hotspot is easiest), then open CarLife, Car+ or CarWith on the phone and start the connection to this car. = CarLife per Wi-Fi: abu į to paties tinklo; telefone atverkite CarLife, Car+ arba CarWith ir pradėkite ryšį.

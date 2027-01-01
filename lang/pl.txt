@@ -123,10 +123,10 @@ Reconnect = Połącz
 
 ; Newer ones: the sound of the car or the phone, the microphone, wireless adapters
 Sound = Dźwięk
-Car audio = Dźwięk samochodu
+Car audio = Dźwięk auta
 Stops = Milknie
 Stays on = Gra dalej
-Mic channel = Kanał mikrofonu
+Mic channel = Mikrofon
 Shared = Wspólny
 At next start = Następnym razem
 
@@ -134,7 +134,7 @@ At next start = Następnym razem
 The phone is not connected to the car's Bluetooth: calls will not go through the car. = Telefon nie jest połączony z Bluetooth samochodu: rozmowy nie przejdą przez samochód.
 Don't show again = Nie pokazuj więcej
 OK = OK
-Call warning = Ostrzeżenie o rozmowach
+Call warning = Ostrzeżenie
 On = Włączone
 AA = AA
 How to connect = Jak połączyć

@@ -10,7 +10,7 @@ origin（don2ccc）的 main 换到了上游 beta 3.8.29 基线并带它自己的
 - **重新适配本线**：简体中文——改用上游的 lang 文件机制：新增 `lang/zh-Hans.txt`（217 行，与 zh-Hant 同键），回退顺序改为 settings → Homebrew → 车机 → **zh-Hans 默认**；C 代码界面文字直接中文（80 处）；CarLife 有线 AOA 路径（cl_cable_run/cable_write/cl_silent_on_cable/carlife_cable/驱动句柄重开/写超时重试）移植到上游会话结构；慢链路自动降档（cl_link_check + cl_resize）；设置页溢出修复（上游几何表压缩：lineHeight 76、cardHeight [100,88]、spacing 8，mic 关状态 900→724）；fps 支持 15；THIRD-PARTY/README/DETAILS 中文文档恢复并补合并说明。
 - **界面可设语言**：设置页新增「语言」行（English / 简体中文 / 繁體中文 / Polski / Lietuvių），运行时切换并重载 wording、写入 settings 持久化（命令 43）；语言包补 Language 等键，lt/pl 的长值改短形式以适配值槽；设置页几何再收紧容纳新行。真字体（雅黑）下复修：语言行框宽 540、标题 22px，高级页 Voice channel / Roundabouts 标题 24px，首页 detail 卡片加宽到 640 以三行容纳英文长文；page 测试改用具名真字体渲染，杜绝「测试绿、窗口挤」。
 - **测试**：core 167 ok、page 220 ok / 0 fail、3.0 picture 81 ok、surface 123 ok；unicorn 相关套件（stories、map colours、vdp、map thread）本机无 arm64 wheel，基线相同。
-- 实车：无线热点/WLAN/设置页/汉化沿用 v3.6.3/79 的结论；有线与合并后的新基线待上车验证。
+- **复检（全项目）**：设备端编译零警告（car / 3.0 / wireless 三个打包变体）；core 以 -Wall -Wextra -Werror + UBSan 编译；界面几何审计扩到五种语言包 × 四个屏幕（设置/高级/驾驶员/首页）零违规——Choice 名字加自动缩字号兜底（HorizontalFit、最小 18px、宽度=到值框的距离），pl/lt 四条最长名字改短形（Dźwięk auta、Mikrofon、Ostrzeżenie、Ryšys、Garsas、Mikrofonas、Įspėjimas）；page 220 / languages 30 / core 167 全绿；unicorn 系列套件本机无 arm64 wheel（zig cc 兜底编译 sdist 亦失败），与基线相同。
 
 ## v3.6.3（2027-01-01，sw_version DR，Version 76）
 

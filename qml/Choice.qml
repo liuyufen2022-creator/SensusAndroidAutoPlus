@@ -15,7 +15,7 @@ Item {
     onNowChanged: look()
     onValuesChanged: look()
     height: 80
-    Text { x: 24; height: parent.height; verticalAlignment: Text.AlignVCenter; text: plane.tr(me.name); color: plane.ink; font.pixelSize: me.nameSize }
+    Text { x: 24; width: parent.width - 48 - me.frameWidth; height: parent.height; verticalAlignment: Text.AlignVCenter; text: plane.tr(me.name); color: plane.ink; font.pixelSize: me.nameSize; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18 }
     Rectangle {
         id: frame
         property real part: (width - 8) / Math.max(1, me.values.length)
