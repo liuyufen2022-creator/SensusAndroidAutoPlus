@@ -36,8 +36,10 @@ def step(n):                                           # so many of the seven ar
     put(stage=min(5, max(1, n)), connected=1, got=n, projecting=0, head=HEADS[max(0, min(5, n - 1))], detail="This takes a few seconds.")
 
 
-if len(sys.argv) > 1:
+LANGS = ["en", "zh-Hans", "zh-Hant", "pl", "lt"]            # the same order as the Language row and src/shell.cpp
+if len(sys.argv) > 1 and sys.argv[1] in LANGS:
     f = os.path.join(HERE, "lang", sys.argv[1] + ".txt")
+    put(langNow=LANGS.index(sys.argv[1]))                     # the chosen marker follows the wording, as the unit does
     put(wording="".join("%s\n%s\n" % tuple(x.strip() for x in l.split(" = ", 1)) for l in open(f, encoding="utf-8").read().splitlines() if " = " in l and not l.startswith(";")))
 put(version="try", identity=1, wireless=0, carAudio=0, **FULL); waiting()
 state = dict(n=0, small=False)
@@ -59,8 +61,7 @@ def command(what, value):
     elif what == 1: connect()
     elif what in (2, 13) and root.property("stage") == 6: put(projecting=1 if what == 2 or value == 0 else 0)
     elif what == 43:                                            # the interface language, as the unit does it: reload the file
-        ids = ["en", "zh-Hans", "zh-Hant", "pl", "lt"]
-        p = os.path.join(HERE, "lang", ids[value] + ".txt")
+        p = os.path.join(HERE, "lang", LANGS[value] + ".txt")
         put(langNow=value)
         put(wording="".join("%s\n%s\n" % tuple(x.strip() for x in l.split(" = ", 1)) for l in open(p, encoding="utf-8").read().splitlines() if " = " in l and not l.startswith(";")) if os.path.exists(p) else "")
 
