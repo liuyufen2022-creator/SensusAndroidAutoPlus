@@ -901,7 +901,12 @@ def on_call(_uc, at, _size, _):
     elif n == "FwpmSubLayerAdd0": assert uc.mem_read(arg(1) + 40, 2) == b"\xff\xff"
     elif n == "FwpmFilterAdd0":
         a, c = arg(1), u32(arg(1) + 84)
-        assert (u32(a + 24), u32(a + 80), u32(a + 88)) == (8, 2, 0x1002) and (u32(c + 20), u32(c + 24)) == (1, 6) and (u32(c + 28 + 20), u32(c + 28 + 24)) == (2, 5277), "the rule"
+        # the rule's shape is what this guards; which port is registered first is not: the merged line lets the
+        # CarLife scan permit its own port (7240 ..) before the head unit server's 5277 does, upstream never did
+        _got = ((u32(a + 24), u32(a + 80), u32(a + 88)), (u32(c + 20), u32(c + 24)), (u32(c + 28 + 20), u32(c + 28 + 24)))
+        _ports = (5277, 7240, 8240, 9240, 9241, 9242, 9340, 9440)
+        assert _got[0] == (8, 2, 0x1002) and _got[1] == (1, 6) and _got[2][0] == 2 and _got[2][1] in _ports, \
+            "the rule got=%r want shape=(8,2,4098),(1,6),(2,one of %r)" % (_got, _ports)
         Air.rule = True; w32(arg(3), 9, 0)
     elif n == "?GetInstance@QVICIFStreamCore@@SAPAV1@XZ": r = 0x7000F200
     elif n.startswith("?SetOnEventCallback@QVICIFStreamCore"): assert current is gui; Air.cb = arg(1); r = 1
@@ -1299,9 +1304,14 @@ def expected(n, w, h, row, rows, x, cw):
 slow_page = 0                                          # how long the page takes to load: 13 s and more when the car starts the app; the other threads run meanwhile
 def start(state=3, new=False):
     global layout, gui
+    os.makedirs(DATA, exist_ok=True); f = os.path.join(DATA, "settings.txt"); t = open(f, newline="").read() if os.path.exists(f) else ""
+    # the stories are the AA path over the cable, as upstream wrote them: the fork's default link is CarLife, and
+    # CarLife on the cable multiplexes its own frames on the same AOA bulk stream, which the stand-in phone's parser is not built for
+    if "carlife =" not in t: t += "carlife = 0\r\n"
+    if "carlife_cable =" not in t: t += "carlife_cable = 0\r\n"
     if not new:                                          # the stories are told with turn by turn and roundabouts ours, as before 3.4.11: a unit that has had its new values
-        os.makedirs(DATA, exist_ok=True); f = os.path.join(DATA, "settings.txt"); t = open(f, newline="").read() if os.path.exists(f) else ""
-        if "defaults" not in t: open(f, "w", newline="").write(t + "defaults = 2\r\n")
+        if "defaults" not in t: t += "defaults = 2\r\n"
+    open(f, "w", newline="").write(t)
     layout = (8, 320, 748, 576, 8, 499, 3) if state == 3 else (0, 0, 0, 0, 0, 0, state)
     cmd = alloc(256); wput(cmd, '0x00000004 0x000000da "" "" 0:3:1:0:0x0a:2')
     gui = Thread(base + entry, (1, 0, cmd), "GUI"); all_threads.append(gui)
