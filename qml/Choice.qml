@@ -8,6 +8,7 @@ Item {
     property variant texts: []
     property int now: 0
     property int at: 0
+    property int frameWidth: 480                         // a row with many values asks for a wider frame
     signal picked(int value)
     function look() { for (var i = 0; i < values.length; i++) if (values[i] === now) at = i; }
     onNowChanged: look()
@@ -18,7 +19,7 @@ Item {
         id: frame
         property real part: (width - 8) / Math.max(1, me.values.length)
         anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-        width: 480; height: 64; radius: 32; color: plane.back
+        width: me.frameWidth; height: 64; radius: 32; color: plane.back
         Rectangle { x: 4 + me.at * frame.part; y: 4; width: frame.part; height: 56; radius: 28; color: plane.chosen; Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } } }
         Repeater {
             model: me.values.length

@@ -86,13 +86,16 @@ static void told_by_unit(char id[16])
   id[k] = 0;
 }
 
+static char cur_id[16] = "en";                                 /* the language actually in use, for the settings page */
+const char *lang_chosen(void) { return cur_id; }
+
 void lang_set(const char *id)                                  /* switched at runtime from the settings page: reloads the file and remembers it */
 {
   pairs = 0;
   int k = 0;
   for (; id && k < 15 && id[k]; k++) g_set.language[k] = id[k];
   g_set.language[k] = 0;
-  if (k && id) load(id);
+  if (k && id) { load(id); for (int j = 0; j < k; j++) cur_id[j] = id[j]; cur_id[k] = 0; }
 }
 
 void lang_load(void)
@@ -116,6 +119,7 @@ void lang_load(void)
     there = load(id);
     if (there) by = "this fork";
   }
+  for (int j = 0; j < 15; j++) cur_id[j] = id[j];
   LOG("[lang] %s, by %s: %s, %d texts", id[0] ? id : "not known", by, there ? "there" : "English", pairs);
 }
 

@@ -471,7 +471,7 @@ Item {
                         Choice { visible: plane.fixedPicture === 0; width: parent.width; height: rows.lineHeight; name: "FPS"; values: [30, 60]; texts: ["30", "60"]; now: plane.fps; onPicked: { if (value !== now) { plane.command(4, value); plane.askAnew(); } } }
                     }
                 }
-                Choice { width: parent.width; height: rows.lineHeight; name: "Language"; values: [0, 1, 2, 3, 4]; texts: ["English", "简体中文", "繁體中文", "Polski", "Lietuvių"]; now: plane.langNow; onPicked: plane.command(43, value) }
+                Choice { width: parent.width; height: rows.lineHeight; frameWidth: 560; name: "Language"; values: [0, 1, 2, 3, 4]; texts: ["English", "简体中文", "繁體中文", "Polski", "Lietuvių"]; now: plane.langNow; onPicked: plane.command(43, value) }
                 Row {
                     width: parent.width; spacing: parent.spacing
                     Flip { objectName: "wifi"; visible: !plane.wireless; width: (parent.width - parent.spacing) / 2; height: rows.cardHeight; name: "Wi-Fi"; hint: "Cable only"; now: plane.wireless; onPicked: plane.command(8, value) }      // as the microphone below

@@ -530,7 +530,7 @@ private:
   static int resolution() { return video_plane() ? g_set.lines_30 : g_set.portrait && g_set.resolution != 480 && !ihu30() ? 1280 : g_set.resolution; }     /* as the page has it, see command 3 */
 
   static constexpr const char *const LANGS[] = { "en", "zh-Hans", "zh-Hant", "pl", "lt" };
-  static int lang_index(void) { for (int i = 0; i < 5; i++) if (g_set.language[0] && str_eq(g_set.language, LANGS[i])) return i; return 0; }
+  static int lang_index(void) { for (int i = 0; i < 5; i++) if (str_eq(g_set.language[0] ? g_set.language : lang_chosen(), LANGS[i])) return i; return 0; }
 
   void showSettings()
   {
