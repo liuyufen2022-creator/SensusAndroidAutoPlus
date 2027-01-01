@@ -4,11 +4,12 @@ import os
 import sys
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 from PySide6.QtCore import QTimer, QUrl  # noqa: E402
-from PySide6.QtGui import QFont, QGuiApplication  # noqa: E402
+from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication  # noqa: E402
 from PySide6.QtQuick import QQuickView  # noqa: E402
 
 app = QGuiApplication([])
-app.setFont(QFont("Segoe UI"))
+if os.path.exists("C:/Windows/Fonts/msyh.ttc"): QFontDatabase.addApplicationFont("C:/Windows/Fonts/msyh.ttc")
+app.setFont(QFont("Microsoft YaHei" if os.path.exists("C:/Windows/Fonts/msyh.ttc") else "Segoe UI"))
 view = QQuickView()
 view.setTitle("Android Auto+ (local test)")
 view.setSource(QUrl.fromLocalFile(os.path.join(os.path.dirname(os.path.abspath(__file__)), "try.qml")))
