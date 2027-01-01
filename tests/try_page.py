@@ -57,6 +57,11 @@ def command(what, value):
     if what == 36: put(carAudio=value)
     elif what == 1: connect()
     elif what in (2, 13) and root.property("stage") == 6: put(projecting=1 if what == 2 or value == 0 else 0)
+    elif what == 43:                                            # the interface language, as the unit does it: reload the file
+        ids = ["en", "zh-Hans", "zh-Hant", "pl", "lt"]
+        p = os.path.join(HERE, "lang", ids[value] + ".txt")
+        put(langNow=value)
+        put(wording="".join("%s\n%s\n" % tuple(x.strip() for x in l.split(" = ", 1)) for l in open(p, encoding="utf-8").read().splitlines() if " = " in l and not l.startswith(";")) if os.path.exists(p) else "")
 
 
 root.command.connect(command)

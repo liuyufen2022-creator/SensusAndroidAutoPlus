@@ -105,6 +105,7 @@ int settings_text(const char *text, u32 n);            /* takes over what is in 
 /* ---- lang.c ---- */
 void lang_load(void);                                  /* once, after the settings and before there are other threads */
 const char *lang_words(void);                          /* all of them, for the pages; asked for once */
+void lang_set(const char *id);                           /* switched at runtime from the settings page: reloads the file and remembers it */
 const char *tr(const char *english);                   /* in the user's language; the English itself where there is no translation */
 
 /* ---- usb.c ---- */

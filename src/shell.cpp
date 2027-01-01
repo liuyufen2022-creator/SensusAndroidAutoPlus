@@ -224,6 +224,7 @@ public:
     case 16: if (v < 0 || v > 100) return; g_set.card_transparency = v; break;
     case 26: g_set.map_song = v != 0; break;      /* at the next connection the phone draws its map higher, see session_open */
     case 27: g_set.song_alone = v != 0; if (old_unit()) session_map_again(); break;      /* at once: a whole picture is asked for, as the phone sends none of a map that stands still. Not on a 3.1 or 3.2, where that closes the display for a moment: there it is the next picture */
+    case 43: if (v < 0 || v > 4) return; lang_set(LANGS[v]); settings_save(); set("wording", lang_words()); set("langNow", v); break;      /* the interface language, at once and remembered */
     case 42: g_set.carlife = v != 0; usb_retry(); break;      /* Android Auto on the cable or Wi-Fi, or CarLife+ (CarWith / Car+ / CarLife+) on Wi-Fi */
     case 17: if (v < 1 || v > 12) return; g_set.unacked = v; break;
     case 19: case 20: if (v < 0 || v > 3840) return; if (what == 19) g_set.live_w = v; else g_set.live_h = v; break;      /* the live map's picture in a size of one's own, as it is typed: used with both there and "Full" chosen */
@@ -528,12 +529,16 @@ private:
 
   static int resolution() { return video_plane() ? g_set.lines_30 : g_set.portrait && g_set.resolution != 480 && !ihu30() ? 1280 : g_set.resolution; }     /* as the page has it, see command 3 */
 
+  static constexpr const char *const LANGS[] = { "en", "zh-Hans", "zh-Hant", "pl", "lt" };
+  static int lang_index(void) { for (int i = 0; i < 5; i++) if (g_set.language[0] && str_eq(g_set.language, LANGS[i])) return i; return 0; }
+
   void showSettings()
   {
     set("songCover", g_set.song_cover);
     told_size = resolution(); told_taken = settings_taken;
     set("resolution", resolution()); set("fps", g_set.fps); set("size", g_set.size); set("dpi", g_set.dpi); set("dpiNormal", session_dpi_normal()); set("oldUnit", ihu30()); set("mapHeld", plane_held() || (old_unit() && clusterout_held())); set("night0", g_set.night); set("mic", g_set.mic); set("wireless", g_set.wireless); set("display", g_set.display); set("map", g_set.map); set("fullScreen", g_set.full); set("transparency", g_set.card_transparency); set("picturesAhead", g_set.unacked); set("mapArea", g_set.live_area); set("voiceSource", g_set.guidance_source); set("voiceVolume", g_set.voice_volume); set("turnPictures", g_set.turn_pictures); set("carPosition", g_set.car_position); set("hudGuidance", g_set.hud_guidance); set("turnCard", g_set.map_card); set("oldUnit30", old_unit()); set("fixedPicture", video_plane()); set("mapWidth", g_set.live_w); set("mapHeight", g_set.live_h);
     set("carlife", g_set.carlife);
+    set("langNow", lang_index());
     set("version", APP_VERSION);
     if (!words_said) { words_said = true; set("wording", lang_words()); }
     set("mapSong", g_set.map_song); set("songAlone", g_set.song_alone); set("mapZoom", (g_set.live_dpi * 100 + 70) / 140); set("mapTouch", g_set.live_touch); set("hotspot", g_set.hotspot); set("keepRadio", g_set.keep_radio); set("callsQuiet", g_set.calls_quiet); set("voiceLater", guide_later()); set("micClaim", g_set.mic_claim); set("mapSmooth", g_set.map_smooth);

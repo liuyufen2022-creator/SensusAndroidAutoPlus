@@ -86,6 +86,15 @@ static void told_by_unit(char id[16])
   id[k] = 0;
 }
 
+void lang_set(const char *id)                                  /* switched at runtime from the settings page: reloads the file and remembers it */
+{
+  pairs = 0;
+  int k = 0;
+  for (; id && k < 15 && id[k]; k++) g_set.language[k] = id[k];
+  g_set.language[k] = 0;
+  if (k && id) load(id);
+}
+
 void lang_load(void)
 {
   char id[16] = "";

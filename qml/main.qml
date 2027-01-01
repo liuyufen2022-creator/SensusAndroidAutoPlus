@@ -91,6 +91,7 @@ Item {
     property int night0: 0                         // the colours of Android Auto itself, not of these pages
     property int mic: 1
     property int wireless: 1
+    property int langNow: 0                                       // which language the settings page shows as chosen
     property int carlife: 0                        // 1: CarLife+ (CarWith / Car+ / CarLife+) on Wi-Fi instead of Android Auto
     property string hotspot: ""                   // the address of the car's hotspot, as typed in
     property int byItself: 0                       // 1: the service that lets a phone come over Bluetooth runs
@@ -132,7 +133,7 @@ Item {
     property int pages: 0                          // 1: these pages although the phone's picture could be shown, from the small view's gear
 
     signal fullScreenAsked()
-    signal command(int what, int value)            // 1 try again, 2 back to Android Auto, 3 resolution (1280: upright, 720 x 1280), 4 fps, 5 size, 6 colours, 7 microphone, 8 wireless, 9 the decoder all the same, 10 a key, 11 the driver display, 12 its map, 13 the pages instead of the phone's picture, 14 full screen by itself, 15 the size in dpi, 16 how transparent the turn card on the live map is, 26 the song below that map, 32 an IHU 3.0's smoother map, 38 and 33 the hotspot's address in two halves, 42 Phone link: Android Auto or CarLife
+    signal command(int what, int value)            // 1 try again, 2 back to Android Auto, 3 resolution (1280: upright, 720 x 1280), 4 fps, 5 size, 6 colours, 7 microphone, 8 wireless, 9 the decoder all the same, 10 a key, 11 the driver display, 12 its map, 13 the pages instead of the phone's picture, 14 full screen by itself, 15 the size in dpi, 16 how transparent the turn card on the live map is, 26 the song below that map, 32 an IHU 3.0's smoother map, 38 and 33 the hotspot's address in two halves, 42 Phone link: Android Auto or CarLife, 43 the interface language
     signal finger(int kind, int id, int x, int y)  // 0 down, 1 up, 2 moved, 3 that was all of a move; 1/10000 of the picture
 
     property bool full: layoutState === 4
@@ -434,10 +435,10 @@ Item {
             objectName: "settings"; visible: plane.leaf === 1
             property bool mapped: plane.mapThere && plane.map === 3 && !plane.smallDisplay      // the live map, and what belongs to it
             property int more: plane.mic ? 0 : 1
-            property int lineHeight: 76
-            property int cardHeight: [100, 88][more]
+            property int lineHeight: 68
+            property int cardHeight: [94, 82][more]
             id: rows
-            width: parent.width; spacing: 8
+            width: parent.width; spacing: 6
             Item {
                 width: parent.width; height: 60
                 Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 172 - (!plane.carlife && plane.stage === 6 && plane.videoBad === 0 ? 342 : 0); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 26; text: plane.tr("Settings"); color: plane.ink; font.pixelSize: 38 }
@@ -445,11 +446,11 @@ Item {
                 Press { objectName: "advancedOpen"; anchors.right: parent.right; anchors.rightMargin: !plane.carlife && plane.stage === 6 && plane.videoBad === 0 ? 342 : 0; width: 160; height: 60; label: "Advanced"; onHit: plane.advanced = true }
             }
             Rectangle {                            // which display the settings below are for
-                width: parent.width; height: 68; radius: 34; color: plane.card
+                width: parent.width; height: 60; radius: 30; color: plane.card
                 Repeater {
                     model: ["Center screen", "Driver display"]
                     Rectangle {
-                        x: 4 + index * (parent.width - 8) / 2; y: 4; width: (parent.width - 8) / 2; height: 60; radius: 30; color: plane.side === index ? plane.chosen : "transparent"
+                        x: 4 + index * (parent.width - 8) / 2; y: 4; width: (parent.width - 8) / 2; height: 52; radius: 26; color: plane.side === index ? plane.chosen : "transparent"
                         Text { anchors.centerIn: parent; text: plane.tr(modelData); color: plane.side === index ? plane.overChosen : plane.soft; font.pixelSize: 27 }
                         MouseArea { anchors.fill: parent; onClicked: plane.side = index }
                     }
@@ -470,6 +471,7 @@ Item {
                         Choice { visible: plane.fixedPicture === 0; width: parent.width; height: rows.lineHeight; name: "FPS"; values: [30, 60]; texts: ["30", "60"]; now: plane.fps; onPicked: { if (value !== now) { plane.command(4, value); plane.askAnew(); } } }
                     }
                 }
+                Choice { width: parent.width; height: rows.lineHeight; name: "Language"; values: [0, 1, 2, 3, 4]; texts: ["English", "简体中文", "繁體中文", "Polski", "Lietuvių"]; now: plane.langNow; onPicked: plane.command(43, value) }
                 Row {
                     width: parent.width; spacing: parent.spacing
                     Flip { objectName: "wifi"; visible: !plane.wireless; width: (parent.width - parent.spacing) / 2; height: rows.cardHeight; name: "Wi-Fi"; hint: "Cable only"; now: plane.wireless; onPicked: plane.command(8, value) }      // as the microphone below
