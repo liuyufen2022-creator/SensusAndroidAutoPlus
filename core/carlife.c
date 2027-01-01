@@ -396,7 +396,7 @@ static void on_cmd(carlife *c, u32 msgid, const u8 *body, u32 n)
     fmt(line, sizeof line, "[cl] 0x1004b authenResult = %s (nonce %s)", passed ? "PASSED" : "REFUSED", c->nonce);
     c_log(c, 1, line);
     c_event(c, CL_EV_AUTH, passed, 0, 0);
-    if (!passed) { fail(c, "[cl] the phone refused this head unit (0x1004b = 0); the other nonce form is set for the next try"); return; }
+    if (!passed) { fail(c, "手机拒绝了这台车机（0x1004b = 0）；下次尝试换另一种 nonce 形式"); return; }
     if (!c->video_fmt_sent) send_video_format(c);      /* plaintext path: the phone skips 0x1006e */
     return;
   }
@@ -862,7 +862,7 @@ void cl_tick(carlife *c)
   if (!c || c->failed) return;
   u32 now = c_ms(c);
   if (!c->handshake_done && c->hello_sent && c->stage != CL_FAILED && now - c->opened_ms > 20000) {
-    fail(c, "[cl] 20 s and the handshake is not done: the phone did not answer, or refused the nonce");
+    fail(c, "20 秒了握手还没完成：手机没有应答，或拒绝了 nonce");
     return;
   }
   if (c->handshake_done && c->last_video_ms && now - c->last_video_ms > 20000 && !c->told_idle) {

@@ -504,6 +504,14 @@ static int talk(void)                                  /* 1: the connection brok
  * accessory mode — and then the CarLife session runs on the bulk stream (carlife_session.c: cl_cable_run). The phone's
  * CarLife engine has to take the accessory for this to work; when it does not answer on the cable the session says so,
  * and when there is no phone on the bus at all the Wi-Fi road (cl_run) goes on instead. 0: nothing to do over the cable. */
+/* after the phone re-enumerates as an accessory, a handle opened before that may be stale: open afresh */
+static void reopen_driver(void)
+{
+  if (aoa != INVALID_HANDLE_VALUE) CloseHandle(aoa);
+  aoa = INVALID_HANDLE_VALUE;
+  open_driver();
+}
+
 static int carlife_cable(void)
 {
   plugged q;
@@ -522,12 +530,14 @@ static int carlife_cable(void)
     control(READ_TIMEOUT, &ms, 4, 0, 0, 0); control(READ_RETURN, &one, 4, 0, 0, 0); control(WRITE_TIMEOUT, &wms, 4, 0, 0, 0);
   }
   cl_silent_on_cable = 0;
+  reopen_driver();
   cl_cable_run(aoa, cable);
   if (cl_silent_on_cable && cable()) {                      /* the phone stayed silent: give the accessory switch one more go */
     LOG("[usb] the phone was silent on the cable; switching it over again and retrying");
     Sleep(1500);
     if (put_into_accessory_mode(&q, "CarLife")) {
       cl_silent_on_cable = 0;
+      reopen_driver();
       cl_cable_run(aoa, cable);
     }
   }
