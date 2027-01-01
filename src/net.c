@@ -102,8 +102,8 @@ static int gateways(u32 *ip, int most)
 
 static const char *meaning(int e)
 {
-  return e == 10061 ? "refused: the phone is there, but its head unit server is not started" : e == 10060 || e == -2 ? "no answer" : e == 10013 ? "this unit's firewall does not permit it"
-       : e == 10050 || e == 10051 || e == 10065 ? "no way there" : "failed";
+  return e == 10061 ? "refused: the phone is there, but its head unit server is not started" : e == 10060 || e == -2 ? "没有应答" : e == 10013 ? "车机的防火墙不允许"
+       : e == 10050 || e == 10051 || e == 10065 ? "过不去" : "失败";
 }
 
 static int ready_to(u32 s, int write, u32 ms)          /* 1 ready, 0 not yet, -1 error */
@@ -217,7 +217,7 @@ int net_find(char *text, int cap)
   if (g_set.phone_address[0]) {
     u32 a;
     if (parse(g_set.phone_address, &a)) count = add_ip(ip, count, room, a);
-    else { fmt(text, cap, "phone_address in the settings is not an address."); return 0; }
+    else { fmt(text, cap, "settings 里的 phone_address 不是一个地址。"); return 0; }
   }
   gw = gateways(gate, (int)(sizeof gate / sizeof *gate));
   for (int i = 0; i < gw; i++) if (is_internal(gate[i])) internal = 1;
@@ -246,8 +246,8 @@ int net_find(char *text, int cap)
     if (k == 8) { k = told_at++ % 8; told_ip[k] = ip[i]; told_e[k] = 0; }
     if (told_e[k] != e) { told_e[k] = e; LOG("[net] network %d, port %d: %s, error %d", i + 1, PORT, meaning(e), e); }
     if (!text[0] || e == 10061) {
-      if (e == 10061) fmt(text, cap, "The phone is on the Wi-Fi. On it, open Android Auto's settings, menu: Start head unit server.");
-      else fmt(text, cap, tr("Wi-Fi: %s (error %d)."), tr(meaning(e)), e);
+      if (e == 10061) fmt(text, cap, "手机在 Wi-Fi 上。在手机上打开 Android Auto 的设置，菜单：Start head unit server（启动车机服务器）。");
+      else fmt(text, cap, tr("Wi-Fi：%s（错误 %d）。"), tr(meaning(e)), e);
     }
   }
   return 0;
@@ -453,12 +453,12 @@ int cl_net_find(u32 *ip, char *text, int cap)
   int nc = 0, ng, nscan = 0, internal = 0, tried = 0;
   text[0] = 0;
   load();
-  if (!n.ok) { fmt(text, cap, tr("Wi-Fi is not ready.")); return 0; }
+  if (!n.ok) { fmt(text, cap, tr("Wi-Fi 还没就绪。")); return 0; }
   firewall_permit(7240);
   if (g_set.phone_address[0]) {
     u32 a;
     if (parse(g_set.phone_address, &a)) cand[nc++] = a;
-    else { fmt(text, cap, tr("phone_address in the settings is not an address.")); return 0; }
+    else { fmt(text, cap, tr("settings 里的 phone_address 不是一个地址。")); return 0; }
   }
   ng = gateways(gate, (int)(sizeof gate / sizeof *gate));
   for (int i = 0; i < ng; i++) if (is_internal(gate[i])) internal = 1;
@@ -486,15 +486,15 @@ int cl_net_find(u32 *ip, char *text, int cap)
     while (k < 8 && told_ip[k] != cand[i]) k++;
     if (k == 8) { k = told_at++ % 8; told_ip[k] = cand[i]; told_e[k] = -999; }
     if (told_e[k] != e) { told_e[k] = e; LOG("[net] CarLife, network %d, port 7240: %s, error %d", i + 1, e == 10061 ? "refused" : meaning(e), e); }
-    if (e == 10061) fmt(text, cap, tr("The phone is on the Wi-Fi, but it does not listen for CarLife. Open CarLife / Car+ / CarWith on the phone and choose the wireless connection to this car."));
-    else if (!text[0]) fmt(text, cap, tr("Wi-Fi: %s (error %d)."), tr(meaning(e)), e);
+    if (e == 10061) fmt(text, cap, tr("手机在 Wi-Fi 上，但没有在监听 CarLife。在手机上打开 CarLife、Car+ 或 CarWith，选择到这台车的无线连接。"));
+    else if (!text[0]) fmt(text, cap, tr("Wi-Fi：%s（错误 %d）。"), tr(meaning(e)), e);
   }
-  if (!tried && !text[0]) fmt(text, cap, tr("The car is not in a Wi-Fi network. Join the phone's hotspot, or put the phone in the car's hotspot."));
+  if (!tried && !text[0]) fmt(text, cap, tr("车机不在任何 Wi-Fi 网络里。让车机连手机的热点、手机连车机的热点，或让两者连同一个路由器的 Wi-Fi。"));
   for (int i = 0; i < nscan; i++) {
     u32 hit = 0;
     if (scan_subnet(scan[i], &hit)) { *ip = hit; return 1; }
   }
-  if (!text[0]) fmt(text, cap, tr("No phone with CarLife on this Wi-Fi network. Open CarLife / Car+ / CarWith on the phone and choose the wireless connection to this car."));
+  if (!text[0]) fmt(text, cap, tr("这个 Wi-Fi 网络里没有开着 CarLife 的手机。在手机上打开 CarLife、Car+ 或 CarWith，选择到这台车的无线连接。"));
   return 0;
 }
 
@@ -620,20 +620,20 @@ void net_session(int with) { if (us) us->session = (u32)with; }
 int net_comes(char *head, int head_cap, char *text, int cap)
 {
   static const char *const says[][2] = { { "", "" },
-    { "Phone found", "The car's Wi-Fi hotspot is being turned on ..." },
-    { "Phone found", "The phone joins the car's Wi-Fi hotspot ..." },
-    { "Phone found", "The phone is on the car's hotspot. Waiting for it ..." },
+    { "已找到手机", "The car's Wi-Fi hotspot is being turned on ..." },
+    { "已找到手机", "The phone joins the car's Wi-Fi hotspot ..." },
+    { "已找到手机", "The phone is on the car's hotspot. Waiting for it ..." },
     { "The phone's Wi-Fi is off", "Turn it on; the phone then connects by itself." },
     { "The phone does not get through", "It is on the car's hotspot, but nothing of it arrives here. With a cable it works." },
     { "The car's hotspot does not come on", "Look at it on the car's own page: Settings, Wi-Fi hotspot." },
-    { "Connect your phone", "Without a cable is off: it ended badly three times in a row. It is tried once more when the car is started next. With a cable it works." },
-    { "Connect your phone", "One is connected to the car's Bluetooth, but has not asked for Android Auto. Turn its Bluetooth off and on again. Or plug it in and unlock it." },
-    { "Connect your phone", "Without a cable this phone does not find the car's hotspot: it wants the hotspot's address, which the car does not tell. Type it in once, under Settings. With a cable it works." },
-    { "Connect your phone", "Without a cable the car needs the phone's internet: turn on Bluetooth tethering on the phone, and choose Bluetooth for the car's internet." },
-    { "Connect your phone", "Trying without a cable: the car's hotspot goes on, and the phone is asked over Bluetooth. This takes up to a minute and a half." },
-    { "Connect your phone", "No phone is connected to the car's Bluetooth. Connect it there; it is tried as soon as it is." } };
+    { "连接你的手机", "Without a cable is off: it ended badly three times in a row. It is tried once more when the car is started next. With a cable it works." },
+    { "连接你的手机", "One is connected to the car's Bluetooth, but has not asked for Android Auto. Turn its Bluetooth off and on again. Or plug it in and unlock it." },
+    { "连接你的手机", "Without a cable this phone does not find the car's hotspot: it wants the hotspot's address, which the car does not tell. Type it in once, under Settings. With a cable it works." },
+    { "连接你的手机", "Without a cable the car needs the phone's internet: turn on Bluetooth tethering on the phone, and choose Bluetooth for the car's internet." },
+    { "连接你的手机", "Trying without a cable: the car's hotspot goes on, and the phone is asked over Bluetooth. This takes up to a minute and a half." },
+    { "连接你的手机", "No phone is connected to the car's Bluetooth. Connect it there; it is tried as soon as it is." } };
   if (forced || (!shared() && air_is == AIR_FAILED)) {
-    fmt(head, head_cap, "Connect your phone");
+    fmt(head, head_cap, "连接你的手机");
     fmt(text, cap, forced ? "Trying without a cable: that part of the app is being started first." : "Without a cable: that part of the app does not start. Install the app again. With a cable it works.");
     return forced ? 3 : 2;
   }

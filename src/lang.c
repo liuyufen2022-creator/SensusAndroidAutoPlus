@@ -100,6 +100,13 @@ void lang_load(void)
     for (k = 0; id[k] && id[k] != '-'; k++) { }
     if (id[k]) { id[k] = 0; there = load(id); }
   }
+  if (!there) {                                        /* this fork's own default: Simplified Chinese */
+    const char *d = "zh-Hans";
+    for (k = 0; d[k]; k++) id[k] = d[k];
+    id[k] = 0;
+    there = load(id);
+    if (there) by = "this fork";
+  }
   LOG("[lang] %s, by %s: %s, %d texts", id[0] ? id : "not known", by, there ? "there" : "English", pairs);
 }
 

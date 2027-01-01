@@ -84,7 +84,7 @@ void session_ui(ui_state *u)
 void ui_far(char *to, int cap, const ui_state *u)
 {
   char e[60] = "";
-  if (u->exit > 0) fmt(e, sizeof e, tr("exit %d"), u->exit);
+  if (u->exit > 0) fmt(e, sizeof e, tr("第 %d 个出口"), u->exit);
   if (!u->distance[0] && e[0] >= 'a' && e[0] <= 'z') e[0] = (char)(e[0] - 32);      /* it begins the line: "Exit 2" */
   fmt(to, cap, "%s%s%s", u->distance, u->distance[0] && e[0] ? ", " : "", e);
 }
@@ -130,20 +130,20 @@ int session_refused(void) { return refused; }
 
 static void show_stage(int stage, const char *why)
 {
-  static const char *const heads[] = { "", "Greeting the phone", "Securing the connection", "Waiting for the phone's consent", "Telling the phone about this screen", "Opening the channels", "Android Auto" };
+  static const char *const heads[] = { "", "正在连接手机", "正在加密连接", "等待手机确认", "正在告诉手机屏幕的情况", "正在打开通道", "Android Auto" };
   char d[400];
-  if (stage >= AA_VERSION && stage <= AA_RUNNING) { ui_link(1, heads[stage], stage == AA_VERSION ? "Look at the phone: it may ask for permission." : ""); goto out; }
-  if (stage == AA_ENDED) { ui_link(1, "Disconnected", why); goto out; }
+  if (stage >= AA_VERSION && stage <= AA_RUNNING) { ui_link(1, heads[stage], stage == AA_VERSION ? "请看一下手机：它可能会要求授权。" : ""); goto out; }
+  if (stage == AA_ENDED) { ui_link(1, "已断开", why); goto out; }
   if (stage != AA_FAILED) goto out;
   refused = has(why, "refuses us, status");
   if (has(why, "alert 4") || has(why, "authenti") || has(why, "certificate"))
-    fmt(d, sizeof d, "%s", session_built_in() ? "The phone did not accept the app's own certificate. The log has its answer." : "The phone did not accept the certificate from your USB stick. The log has its answer.");
+    fmt(d, sizeof d, "%s", session_built_in() ? "手机不接受应用自带的证书。日志里有它的答复。" : "手机不接受你 U 盘里的证书。日志里有它的答复。");
   else if (by_air && has(why, "no answer to our greeting")) {   /* its server is still busy with a visitor that has gone */
     silent = 1;
-    fmt(d, sizeof d, "The phone does not answer. In its Android Auto settings, menu: Stop head unit server, then Start head unit server. Then press Try again.");
+    fmt(d, sizeof d, "手机没有应答。在手机的 Android Auto 设置里，菜单：Stop head unit server（停止车机服务器），再 Start head unit server（启动车机服务器）。然后按“重试”。");
   }
   else fmt(d, sizeof d, "%s", why);
-  ui_link(1, "It did not work", d);
+  ui_link(1, "连接未成功", d);
 out:
   if (stage == AA_VERSION) dim_cover(0, 0);            /* the last song belongs to the last session */
   lock_in(&ui_lk);
@@ -389,7 +389,7 @@ void session_open(int wireless)
     LOG("[session] the live map: %d dpi; the phone is told that %d points at each side, %d above and %d below are covered on the driver display (area %d)", c.map_dpi, c.map_edge_x, c.map_edge_top, c.map_edge_y, g_set.live_area);
     t_ours = !g_set.map_card && !turn_refused;
     int pw = g_set.live_w, ph = g_set.live_h, coded_w = 0, coded_h = 0, card = STRIP_Y + STRIP_H + 6, tight = 120, under = H_PLANE - SONG_Y + 6, high = H_PLANE;      /* card: the lowest that leaves our card out, in rows of the plane. With a song below the map less than that, tight: what is left is high enough to drive by. under: what the song takes */
-    if (g_set.live_area == 3 && (g_set.live_w || g_set.live_h)) {      /* "Custom": a picture of another size, for a driver display that shows more than the car's own theme does */
+    if (g_set.live_area == 3 && (g_set.live_w || g_set.live_h)) {      /* "自定义": a picture of another size, for a driver display that shows more than the car's own theme does */
       for (int k = 2; k <= 8 && pw >= 200 && ph >= 200 && !aa_map_coded(pw, ph, 0, 0); k++) {      /* larger than a phone sends, as a display of 2400x700: the same shape, a half, a third... of it */
         if (!aa_map_coded(g_set.live_w / k, g_set.live_h / k, 0, 0)) continue;
         pw = g_set.live_w / k; ph = g_set.live_h / k;

@@ -128,7 +128,7 @@ static void tell_kinds(aa *s, u32 now)
   s->kinds = 0;
 }
 
-static const char *const stage_name[] = { "idle", "greeting the phone", "TLS handshake", "authentication", "waiting for the phone's questions", "opening channels", "running", "ended", "failed" };
+static const char *const stage_name[] = { "idle", "greeting the phone", "TLS handshake", "authentication", "waiting for the phone's questions", "opening channels", "running", "ended", "失败" };
 static void set_stage(aa *s, int stage, const char *why)
 {
   if (s->stage == stage) return;

@@ -300,8 +300,8 @@ static const char *lanes_picture(int sign, const wchar_t *file, const char *t, i
 /* ---- what is to be seen ---- */
 typedef struct { char line[4][170], picture[300]; int far; } view;      /* far: the first line says how far it is */
 
-static const char *const words[AA_SIGNS] = { "", "Straight on", "Left", "Right", "Slight left", "Slight right", "Sharp left", "Sharp right", "U-turn left", "U-turn right",
-  "Keep left", "Keep right", "Merge", "Roundabout", "Roundabout", "Ferry", "Arriving" };
+static const char *const words[AA_SIGNS] = { "", "直行", "左转", "右转", "稍向左转", "稍向右转", "向左急转", "向右急转", "向左回转", "向右回转",
+  "靠左行驶", "靠右行驶", "并线", "环岛", "环岛", "乘轮渡", "即将抵达" };
 
 static int wanted(view *v, const ui_state *u)          /* 1: the turn, 2: the song, 3: the map, 0: nothing */
 {
@@ -313,7 +313,7 @@ static int wanted(view *v, const ui_state *u)          /* 1: the turn, 2: the so
     int sign = u->sign > 0 && u->sign < AA_SIGNS ? u->sign : 0;      /* 0: the phone does not say which, and a wrong arrow is worse than none */
     const char *word = tr(words[sign]);
     char exit[60] = "";
-    if (u->exit > 0) { memcpy(exit, ", ", 2); fmt(exit + 2, sizeof exit - 2, tr("exit %d"), u->exit); }
+    if (u->exit > 0) { memcpy(exit, ", ", 2); fmt(exit + 2, sizeof exit - 2, tr("第 %d 个出口"), u->exit); }
     fmt(v->line[0], sizeof v->line[0], "%s%s%s%s", word, word[0] ? exit : "", word[0] && u->distance[0] ? ", " : "", u->distance);
     v->far = u->distance[0] != 0;
     fmt(v->line[1], sizeof v->line[1], "%s", u->turn);

@@ -2,6 +2,15 @@
 
 本文件记录本 fork（在 [aaayd/SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus) 基础上）的每次变更。版本号与 `app.conf` 的 `VersionName` 一致；`sw_version` 是车机比较的安装代号。
 
+## v3.6.4（2027-01-02，sw_version DS，Version 111）——两条线合并
+
+origin（don2ccc）的 main 换到了上游 beta 3.8.29 基线并带它自己的 CarLife 无线实现；本线（3.6.2 基线）带全部实车验证过的优化。两者合并为一份：以 3.8.29 基线为底，把本线的优化重新适配上去。
+
+- **取上游**：圆环七段 logo 首页与 wording 语言机制（3.8.27–3.8.29）、无线服务（AAProdigyWireless.exe）、HUD（AAProdigyHud.dll）、radio.c/bands.c、join.c、AddressKeys.qml、app-wireless.conf、docs/WIRELESS.md、他的 CarLife 无线改进（手机续播、网段字节序、小视图命名）。
+- **重新适配本线**：简体中文——改用上游的 lang 文件机制：新增 `lang/zh-Hans.txt`（217 行，与 zh-Hant 同键），回退顺序改为 settings → Homebrew → 车机 → **zh-Hans 默认**；C 代码界面文字直接中文（80 处）；CarLife 有线 AOA 路径（cl_cable_run/cable_write/cl_silent_on_cable/carlife_cable/驱动句柄重开/写超时重试）移植到上游会话结构；慢链路自动降档（cl_link_check + cl_resize）；设置页溢出修复（上游几何表压缩：lineHeight 76、cardHeight [100,88]、spacing 8，mic 关状态 900→724）；fps 支持 15；THIRD-PARTY/README/DETAILS 中文文档恢复并补合并说明。
+- **测试**：core 167 ok、page 220 ok / 0 fail、3.0 picture 81 ok、surface 124 ok；unicorn 相关套件（stories、map colours、vdp、map thread）本机无 arm64 wheel，基线相同。
+- 实车：无线热点/WLAN/设置页/汉化沿用 v3.6.3/79 的结论；有线与合并后的新基线待上车验证。
+
 ## v3.6.3（2027-01-01，sw_version DR，Version 76）
 
 ### 一、官方百度 CarLife+ App 适配（三星等非小米手机）

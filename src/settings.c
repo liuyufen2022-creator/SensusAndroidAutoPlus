@@ -2,10 +2,10 @@
 #include "unit.h"
 #include "join.h"
 
-settings g_set = { 720, 30, 100, 1, 0, 0, 4, 0, 1, 1, 0, 748, 856, 1, 2, 0, 240, 1, "", "", 0, 1, 1, 0, 0, 0, 0, 1, 20, 140, 0, 0, 0, 1, -1, -1, -1, 0, 0, 175, 0, 0, 3, 0, 0, 0, 0, 0, "", 1, 1080, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0 };
+settings g_set = { 720, 30, 100, 1, 0, 0, 4, 0, 1, 1, 0, 748, 856, 1, 2, 0, 240, 1, "", "", 0, 1, 1, 0, 0, 0, 0, 1, 20, 140, 0, 0, 0, 1, -1, -1, -1, 0, 0, 175, 0, 0, 3, 0, 0, 0, 0, 0, "", 1, 1080, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, 1 };
 static const struct { const char *name; int *at, from, to; } all[] = {
   { "map_song", &g_set.map_song, 0, 1 }, { "song_alone", &g_set.song_alone, 0, 1 }, { "song_cover", &g_set.song_cover, 0, 1 }, { "car_position", &g_set.car_position, 0, 1 }, { "hud_guidance", &g_set.hud_guidance, 0, 1 }, { "map_smooth", &g_set.map_smooth, 0, 1 }, { "resolution_30", &g_set.lines_30, 720, 1080 }, { "live_map_touch", &g_set.live_touch, 0, 1 },
-  { "resolution", &g_set.resolution, 480, 1080 }, { "fps", &g_set.fps, 30, 60 }, { "size", &g_set.size, 60, 180 }, { "microphone", &g_set.mic, 0, 1 },
+  { "resolution", &g_set.resolution, 480, 1080 }, { "fps", &g_set.fps, 15, 60 }, { "size", &g_set.size, 60, 180 }, { "microphone", &g_set.mic, 0, 1 },
   { "night", &g_set.night, 0, 2 }, { "hide_clock", &g_set.hide_clock, 0, 1 }, { "pictures_ahead", &g_set.unacked, 1, 12 }, { "right_hand_drive", &g_set.right_hand_drive, 0, 1 },
   { "take_over", &g_set.take_over, 0, 2 }, { "guidance_over_radio", &g_set.radio_guidance, 0, 1 }, { "keep_pictures", &g_set.sample, 0, 1 }, { "protocol", &g_set.protocol, 1, 7 },
   { "wireless", &g_set.wireless, 0, 1 }, { "driver_display", &g_set.display, 0, 2 }, { "driver_display_map", &g_set.map, 0, 3 }, { "map_dpi", &g_set.map_dpi, 120, 480 }, { "full_width", &g_set.full_w, 300, 768 }, { "full_height", &g_set.full_h, 300, 1024 },
@@ -14,7 +14,7 @@ static const struct { const char *name; int *at, from, to; } all[] = {
   { "live_map_dpi", &g_set.live_dpi, 80, 240 }, { "map_theme", &g_set.map_theme, 0, 2 }, { "touch_micros", &g_set.touch_micros, 0, 1 }, { "defaults", &g_set.defaults, 0, 9 }, { "phone_bars", &g_set.ui_theme, 0, 3 }      /* not "ui_theme" or "bars_theme": 3.4.5 to 3.4.8 saved values under those names that meant something else */,
   { "live_map_area", &g_set.live_area, 0, 3 }, { "live_map_edge_sides", &g_set.live_edge_x, -1, 300 }, { "live_map_edge_top", &g_set.live_edge_top, -1, 400 }, { "live_map_edge_bottom", &g_set.live_edge_y, -1, 400 },
   { "live_map_width", &g_set.live_w, 0, 3840 }, { "live_map_height", &g_set.live_h, 0, 3840 }, { "live_map_fill", &g_set.live_fill, 0, 1 }, { "guidance_source", &g_set.guidance_source, 0, 1 }, { "mic_claim", &g_set.mic_claim, 0, 1 }, { "voice_volume", &g_set.voice_volume, 50, 300 }, { "turn_pictures", &g_set.turn_pictures, 0, 1 }, { "keep_radio", &g_set.keep_radio, 0, 2 }, { "calls_quiet", &g_set.calls_quiet, 0, 1 }, { "protocol_plain", &g_set.plain_protocol, 0, 1 }, { "last_source", &g_set.last_source, 0, 255 },
-  { "carlife", &g_set.carlife, 0, 1 }, { "carlife_nonce", &g_set.carlife_nonce, 0, 1 } };
+  { "carlife", &g_set.carlife, 0, 1 }, { "carlife_nonce", &g_set.carlife_nonce, 0, 1 }, { "carlife_cable", &g_set.carlife_cable, 0, 1 } };
 #define COUNT (int)(sizeof all / sizeof *all)
 
 static lock lk;

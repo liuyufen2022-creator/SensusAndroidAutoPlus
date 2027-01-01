@@ -36,6 +36,35 @@ static char fail_why[180];
 /* where the page shows the picture (glass) and where within it the picture is drawn, letter-boxed */
 static volatile int gx, gy, gw, gh, dx, dy, dw, dh;
 
+static void cl_link_check(void);
+
+/* ---- over the cable: the AOA bulk stream carries the same frames behind an 8-byte multiplex header ---- */
+static int over_cable;
+static void *cl_aoa;
+static int (*cable_still)(void);
+static u8 *mux;
+static u32 mux_len, mux_cap;
+static lock wr_lk;
+int  cl_silent_on_cable;                               /* 1: the cable session ended without the phone answering at all; carlife_cable retries the switch once then */
+
+static int cable_write(const void *p, int n)              /* 16 kB at most per WriteFile, as with Android Auto */
+{
+  int at = 0, tries = 0;
+  lock_in(&wr_lk);
+  while (at < n) {
+    DWORD put = 0;
+    DWORD chunk = (DWORD)(n - at) < 16384u ? (DWORD)(n - at) : 16384u;
+    int ok = WriteFile((HANDLE)cl_aoa, (const u8 *)p + at, chunk, &put, 0);
+    if (ok && put) { at += (int)put; tries = 0; continue; }
+    /* the phone's endpoint can be slow to accept: a timeout is not death, try twice more before saying broken */
+    LOG("[cl] the write on the cable failed, error %u", (unsigned)GetLastError());
+    if (++tries > 2) { broken = 1; break; }
+    Sleep(500);
+  }
+  lock_out(&wr_lk);
+  return at;
+}
+
 /* ---- callbacks of the core (all on the reader thread, the core's lock held) ---- */
 static void on_log(void *ctx, int level, const char *line)
 {
@@ -54,6 +83,16 @@ static void on_time(void *ctx, char *out, int cap)
 static void on_send(void *ctx, int ch, const u8 *p, u32 n)
 {
   (void)ctx;
+  if (over_cable) {
+    if (ch < 0 || ch >= CL_CHANNELS || ch == CL_DATA) return;      /* the cable has no data channel */
+    u8 h[8];
+    u32 t = (u32)ch + 1, m = n;
+    h[0] = (u8)(t >> 24); h[1] = (u8)(t >> 16); h[2] = (u8)(t >> 8); h[3] = (u8)t;
+    h[4] = (u8)(m >> 24); h[5] = (u8)(m >> 16); h[6] = (u8)(m >> 8); h[7] = (u8)m;
+    cable_write(h, 8);
+    cable_write(p, (int)n);
+    return;
+  }
   if (ch < 0 || ch >= CL_CHANNELS || sock[ch] == NOSOCK) { broken = 1; return; }
   int k = cl_net_send(sock[ch], p, (int)n, 1200);
   if (k != (int)n) {
@@ -66,9 +105,16 @@ static void on_video_config(void *ctx, const u8 *annexb, u32 n)
   (void)ctx;
   video_push(annexb, n, GetTickCount(), 1);
 }
+static u32 last_got_ms;                                         /* frame gaps, for judging the link: see cl_link_check */
+static u32 gaps[24];
+static int gap_n;
+
 static void on_video_frame(void *ctx, const u8 *p, u32 n, u32 ts)
 {
   (void)ctx;
+  u32 now = GetTickCount();
+  if (last_got_ms && gap_n < 24) gaps[gap_n++] = now - last_got_ms;
+  last_got_ms = now;
   if (!video_on) return;
   if (!first_frame) {
     first_frame = 1;
@@ -108,11 +154,11 @@ static void on_event(void *ctx, int ev, int a, int b, const char *text)
     else if (a == CL_ENCRYPT) ui_carlife(3, 1, "CarLife", "Securing the connection ...");
     else if (a == CL_HANDSHAKE) ui_carlife(4, 1, "CarLife", "Telling the phone about the screen ...");
     else if (a == CL_RUNNING) { sound_runs(); ui_carlife(AA_RUNNING, 1, "CarLife", ""); }
-    else if (a == CL_ENDED) { ui_carlife_video(0); ui_carlife(7, 1, "Disconnected", text ? text : ""); }
+    else if (a == CL_ENDED) { ui_carlife_video(0); ui_carlife(7, 1, "已断开", text ? text : ""); }
     else if (a == CL_FAILED) {
       ui_carlife_video(0);
       if (text) { fmt(fail_why, sizeof fail_why, "%s", text); }
-      ui_carlife(8, 1, "It did not work", fail_why[0] ? fail_why : "see the log");
+      ui_carlife(8, 1, "连接未成功", fail_why[0] ? fail_why : "see the log");
     }
     break;
   case CL_EV_VIDEO_FMT:
@@ -368,10 +414,10 @@ int cl_run(void)
   ui_carlife(1, 0, "CarLife", "Looking for the phone on the Wi-Fi network ...");
   LOG("[cl] looking for a phone that listens for CarLife ...");
   if (!cl_net_find(&ip, why, sizeof why)) {
-    if (why[0]) ui_carlife(1, 0, "Connect your phone", why);
+    if (why[0]) ui_carlife(1, 0, "连接你的手机", why);
     LOG("[cl] no phone found: %s", why);
     /* Wait longer after each round that found nothing, so that the whole subnet is not tried every few seconds;
-     * "Try again" looks at once. */
+     * "重试" looks at once. */
     u32 wait = 2000u << (misses < 4 ? misses : 4);      /* 2, 4, 8, 16, 32 s */
     if (misses < 100) misses++;
     u32 from = GetTickCount();
@@ -383,9 +429,9 @@ int cl_run(void)
   }
   misses = 0;
   LOG("[cl] a phone with CarLife was found on the network");
-  ui_carlife(1, 1, "Phone found", "CarLife: connecting to the phone ...");
+  ui_carlife(1, 1, "已找到手机", "CarLife: connecting to the phone ...");
   if (!dial_all(ip, why, sizeof why)) {
-    ui_carlife(8, 1, "It did not work", why);
+    ui_carlife(8, 1, "连接未成功", why);
     close_socks();
     return 0;
   }
@@ -395,14 +441,14 @@ int cl_run(void)
   {
     cl_config cfg;
     memset(&cfg, 0, sizeof cfg);
-    cfg.width = w; cfg.height = h; cfg.fps = g_set.fps == 60 ? 60 : 30; cfg.encryption = 1; cfg.nonce_time = nonce;
+    cfg.width = w; cfg.height = h; cfg.fps = g_set.fps >= 15 ? g_set.fps : 15; cfg.encryption = 1; cfg.nonce_time = nonce;
     sound_way(1);
     lock_in(&lk);
     core = cl_new(&host, &cfg, ihu_alloc, ihu_free);
     if (!core) {
       lock_out(&lk);
       close_socks();
-      ui_carlife(8, 1, "It did not work", "There is no memory for the CarLife session.");
+      ui_carlife(8, 1, "连接未成功", "There is no memory for the CarLife session.");
       return 0;
     }
     active = 1;
@@ -438,6 +484,7 @@ int cl_run(void)
       int st;
       lock_in(&lk);
       if (core) cl_tick(core);
+      cl_link_check();
       st = core ? cl_stage(core) : CL_FAILED;
       lock_out(&lk);
       if (st == CL_FAILED) {
@@ -480,12 +527,194 @@ int cl_run(void)
   ui_carlife_video(0);
   if (!retry && !stop_asked) {
     if (failed) {
-      if (end_why[0]) ui_carlife(8, 1, "It did not work", end_why);
+      if (end_why[0]) ui_carlife(8, 1, "连接未成功", end_why);
     } else {
       if (!end_why[0]) fmt(end_why, sizeof end_why, "%s", "The connection ended.");
-      ui_carlife(7, 1, "Disconnected", end_why);
+      ui_carlife(7, 1, "已断开", end_why);
       LOG("[cl] session over: %s", end_why);
     }
+  }
+  return failed ? -1 : 0;
+}
+
+/* A link that cannot carry the picture shows as frame gaps out of all proportion: on a smooth link the gaps sit near
+ * 1000/fps (33 ms at 30); on Bluetooth PAN, or a weak Wi-Fi, they come in bursts of hundreds. Five seconds of a median
+ * gap above 80 ms asks the phone for half the size at 15, twice at most. */
+static u32 link_win;
+static int slow_steps;
+
+static void cl_link_check(void)
+{
+  u32 now = GetTickCount();
+  if (!link_win) { link_win = now; return; }
+  if (now - link_win < 5000) return;
+  link_win = now;
+  int n = gap_n;
+  gap_n = 0;
+  if (n < 8 || slow_steps >= 2 || !core || vw <= 0 || vh <= 0) return;
+  for (int i = 1; i < n; i++) { u32 v = gaps[i]; int j = i; while (j && gaps[j - 1] > v) { gaps[j] = gaps[j - 1]; j--; } gaps[j] = v; }
+  u32 median = gaps[n / 2];
+  if (median < 80) return;
+  int old_long = vw > vh ? vw : vh;
+  int want = old_long / 2; if (want < 360) want = 360;
+  int nw = vw * want / old_long, nh = vh * want / old_long;
+  nw &= ~1; nh &= ~1;
+  slow_steps++;
+  LOG("[cl] the link stutters (frame gaps of %u ms): asking the phone for %dx%d at 15", median, nw, nh);
+  cl_resize(core, nw, nh, 15);
+}
+
+/* ---- over the cable (cl_cable_run): the same session, on the AOA bulk stream ----
+ * The driver's handle comes from usb.c, which has put the phone into accessory mode; still() is its cable(), and says
+ * when the phone is gone. The multiplex headers are the Baidu library's: 4 bytes of channel number (1 to 6) and 4 of
+ * length, big-endian, then the whole frame as it would come from a socket. Whatever else the phone runs on this cable
+ * (Android Auto, most likely) does not speak those headers, and the session says so. */
+static int mux_parse(void)                                /* 0 whole frames taken, -1 it is not CarLife, 1 it does not fit */
+{
+  for (;;) {
+    if (mux_len < 8) return 0;
+    u32 type = (u32)mux[0] << 24 | (u32)mux[1] << 16 | (u32)mux[2] << 8 | mux[3];
+    u32 len = (u32)mux[4] << 24 | (u32)mux[5] << 16 | (u32)mux[6] << 8 | mux[7];
+    if (type < 1 || type > 6 || len < 8 || len > 4u * 1024u * 1024u) return -1;
+    if (mux_len < 8 + len) return 0;
+    int ch = (int)type - 1;
+    if (!rx_append(ch, mux + 8, len)) return 1;
+    lock_in(&lk);
+    int bad = rx_parse(ch);
+    lock_out(&lk);
+    if (bad) return -1;
+    memmove(mux, mux + 8 + len, mux_len - 8 - len);
+    mux_len -= 8 + len;
+  }
+}
+
+int cl_cable_run(void *aoah, int (*still)(void))
+{
+  static int inited;
+  static u8 buf[65536];
+  static int cable_auto_nonce;                          /* authentication refused with the hex nonce: try the time one after */
+  int nonce = g_set.carlife_nonce ? 1 : cable_auto_nonce;
+  char end_why[200];
+  end_why[0] = 0;
+
+  if (!inited) {
+    inited = 1;
+    lock_init(&wr_lk);
+    if (!mux) { mux_cap = 65536; mux = ihu_alloc(mux_cap); }
+  }
+  reset_state();
+  stop_asked = 0;
+  cl_aoa = aoah;
+  cable_still = still;
+  over_cable = 1;
+  mux_len = 0;
+
+  ui_carlife(1, 1, "CarLife", "有线：正在连接手机 ……");
+  LOG("[cl] over the cable: the phone is an accessory; waiting for its CarLife to answer");
+
+  int w, h;
+  carlife_picture_size(&w, &h);
+  {
+    cl_config cfg;
+    memset(&cfg, 0, sizeof cfg);
+    cfg.width = w; cfg.height = h; cfg.fps = g_set.fps >= 15 ? g_set.fps : 15; cfg.encryption = 1; cfg.nonce_time = nonce;
+    sound_way(1);
+    lock_in(&lk);
+    core = cl_new(&host, &cfg, ihu_alloc, ihu_free);
+    if (!core) {
+      lock_out(&lk);
+      over_cable = 0;
+      ui_carlife(8, 1, "连接未成功", "CarLife 会话没有内存了。");
+      return -1;
+    }
+    active = 1;
+    LOG("[cl] asking the phone for %dx%d at %d over the cable, nonce %s", w, h, cfg.fps, nonce ? "from the clock" : "random hex");
+    cl_open(core);
+    lock_out(&lk);
+  }
+
+  u32 last_tick = GetTickCount(), last_stat = last_tick, quiet = last_tick;
+  int stop = 0, failed = 0, retry = 0, bad = 0, heard = 0;
+  while (!stop) {
+    DWORD got = 0;
+    int ok = ReadFile((HANDLE)cl_aoa, buf, sizeof buf, &got, 0);
+    DWORD e = GetLastError();
+    u32 now = GetTickCount();
+    if (ok && got) {
+      heard = 1; quiet = now; bad = 0;
+      if (mux_len + got > mux_cap) {
+        u32 cap = mux_cap;
+        while (cap < mux_len + got && cap < 8u * 1024u * 1024u) cap *= 2;
+        u8 *nb = ihu_alloc(cap);
+        if (!nb) { failed = 1; fmt(end_why, sizeof end_why, "CarLife 会话没有内存了。"); stop = 1; break; }
+        if (mux_len) memcpy(nb, mux, mux_len);
+        ihu_free(mux); mux = nb; mux_cap = cap;
+      }
+      memcpy(mux + mux_len, buf, got);
+      mux_len += got;
+      int r = mux_parse();
+      if (r < 0) { failed = 1; cl_silent_on_cable = 1; fmt(end_why, sizeof end_why, "手机在这条数据线上说的不是 CarLife —— 可能是 Android Auto 在用这条线。拔掉数据线改用 Wi-Fi，或重新插拔后再试。"); stop = 1; break; }
+      if (r > 0) { failed = 1; fmt(end_why, sizeof end_why, "手机在通道上发的数据装不下了。"); stop = 1; break; }
+    } else {
+      if (!ok && e && bad++ < 5) LOGE("[cl] the cable read failed, error %u", (unsigned)e);
+      if (now - quiet > 200 && cable_still && !cable_still()) { fmt(end_why, sizeof end_why, "手机被拔掉了。"); stop = 1; break; }
+      if (bad > 100) { fmt(end_why, sizeof end_why, "USB 驱动只会报错。"); stop = 1; break; }
+      if (!heard && now - quiet > 25000) {
+        failed = 1; cl_silent_on_cable = 1;
+        fmt(end_why, sizeof end_why, "手机没有在这条数据线上应答 CarLife。确认手机上的 CarLife / CarWith 已打开并选择有线连接；也可拔掉数据线改用 Wi-Fi，或在 settings.txt 里设 carlife_cable = 0。");
+        stop = 1; break;
+      }
+    }
+    if (!stop && now - last_tick >= 100) {
+      last_tick = now;
+      int st;
+      lock_in(&lk);
+      if (core) cl_tick(core);
+      st = core ? cl_stage(core) : CL_FAILED;
+      lock_out(&lk);
+      if (st == CL_FAILED) { failed = 1; stop = 1; if (fail_why[0]) fmt(end_why, sizeof end_why, "%s", fail_why); break; }
+      if (st == CL_ENDED) { stop = 1; break; }
+      if (broken) { fmt(end_why, sizeof end_why, "与手机的连接断了。"); stop = 1; break; }
+      if (stop_asked) { stop = 1; break; }
+      if (!g_set.carlife) { fmt(end_why, sizeof end_why, "CarLife 被关掉了。"); stop = 1; break; }
+      if (usb_again_take()) { retry = 1; stop = 1; break; }
+      if (now - last_stat >= 5000) {
+        last_stat = now;
+        LOGD("[cl] running over the cable: %dx%d, %s", (int)vw, (int)vh, first_frame ? "picture has come" : "no picture yet");
+      }
+    }
+  }
+
+  /* ---- the end ---- */
+  over_cable = 0;
+  lock_in(&lk);
+  active = 0;
+  if (core) {
+    cl_drop(core, end_why[0] ? end_why : "the connection ended");
+    cl_free(core);
+    core = 0;
+  }
+  touch_id = -1;
+  lock_out(&lk);
+  close_socks();
+  video_stop();
+  if (audio_on[0] || audio_on[1] || audio_on[2] || focus_asked) sound_quiet();
+  for (int i = 0; i < 3; i++) audio_on[i] = 0;
+  focus_asked = 0; video_on = 0; first_frame = 0;
+  free_rx();
+  ui_carlife_video(0);
+  if (!retry && !stop_asked) {
+    if (failed) {
+      if (end_why[0]) ui_carlife(8, 1, "连接未成功", end_why);
+    } else {
+      if (!end_why[0]) fmt(end_why, sizeof end_why, "%s", "连接结束了。");
+      ui_carlife(7, 1, "已断开", end_why);
+      LOG("[cl] cable session over: %s", end_why);
+    }
+  }
+  if (failed && auth_refused && !nonce) {
+    cable_auto_nonce = 1;
+    LOG("[cl] authentication was refused with the random nonce: the next try uses the clock instead");
   }
   return failed ? -1 : 0;
 }

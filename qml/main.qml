@@ -434,10 +434,10 @@ Item {
             objectName: "settings"; visible: plane.leaf === 1
             property bool mapped: plane.mapThere && plane.map === 3 && !plane.smallDisplay      // the live map, and what belongs to it
             property int more: plane.mic ? 0 : 1
-            property int lineHeight: 88
-            property int cardHeight: [112, 100][more]
+            property int lineHeight: 76
+            property int cardHeight: [100, 88][more]
             id: rows
-            width: parent.width; spacing: 12
+            width: parent.width; spacing: 8
             Item {
                 width: parent.width; height: 60
                 Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width - 172 - (!plane.carlife && plane.stage === 6 && plane.videoBad === 0 ? 342 : 0); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 26; text: plane.tr("Settings"); color: plane.ink; font.pixelSize: 38 }
@@ -457,7 +457,7 @@ Item {
             }
             Column {
                 objectName: "centerRows"; visible: plane.side === 0
-                width: parent.width; spacing: 12
+                width: parent.width; spacing: 8
                 Card {                                 // how Android Auto looks
                     width: parent.width; height: looks.height + 8
                     Column {
