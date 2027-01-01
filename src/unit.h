@@ -78,6 +78,7 @@ typedef struct {
   int map_song;                                        /* 1: what plays is told on the live map too, below it, and the phone keeps to what is above. */
   int carlife;                                         /* 1: connect to a phone's CarLife+ / CarWith / Car+ (Wi-Fi) instead of Android Auto */
   int carlife_nonce;                                   /* 0: by itself — it starts with "2.0;" + 32 hex digits (Car+, CarWith) and turns to "2.0;yyyy-MM-dd-HH-mm-ss" (the official CarLife+) when the phone refuses one and keeps the one that got past; 1: the clock nonce, forced */
+  int carlife_cable;                                   /* 1: CarLife over the USB cable as well, when a phone is on the bus (the driver's list, accessory mode, the CarLife frames behind the AOA multiplex headers); 0: the Wi-Fi network only */
 } settings;
 extern settings g_set;
 void settings_load(void);
@@ -102,7 +103,7 @@ int net_read(u8 *p, int cap, u32 ms);
 int net_write(const u8 *p, int len);
 void net_close(void);
 
-/* ---- net.c / carlife_session.c: CarLife+ (Xiaomi CarWith, OPPO Car+, vivo Jovi InCar, Baidu CarLife+), Wi-Fi ---- */
+/* ---- net.c / carlife_session.c: CarLife+ (Xiaomi CarWith, OPPO Car+, vivo Jovi InCar, Baidu CarLife+), Wi-Fi and the cable ---- */
 int  cl_net_find(u32 *ip, char *text, int cap);
 u32  cl_net_dial(u32 ip, int port, u32 ms, int *why);
 int  cl_net_recv(u32 s, void *p, int cap);
@@ -114,6 +115,7 @@ void cl_in_drop(void);                                /* the dialled-in connecti
 void cl_in_stop(void);                                /* the unit stops listening for phones that dial in */
 
 int  cl_run(void);                                    /* one attempt at a CarLife phone: find, connect, run until it ends */
+int  cl_cable_run(void *aoa, int (*still)(void));     /* the CarLife session over the cable: aoa is the driver's handle, still() says whether the phone is still an accessory; 1 the session ran, -1 it failed */
 int  cl_active(void);                                 /* a CarLife session is up or being set up */
 int  cl_touch_in(int kind, int id, int x, int y);     /* x, y in 1/10000 of the picture area on the screen; 1: taken */
 int  cl_key_in(int code);                             /* AA_KEY_*; 1: taken */

@@ -1,7 +1,7 @@
 /* settings.c - data\settings.txt: lines "name = value". The same file on a USB stick, in the folder AAProdigy, is taken over. */
 #include "unit.h"
 
-settings g_set = { 720, 30, 100, 1, 0, 0, 4, 0, 1, 1, 0, 748, 856, 1, 2, 0, 240, 1, "", "", 0, 1, 1, 0, 0, 0, 0, 1, 20, 140, 0, 0, 0, 1, -1, -1, -1, 0, 0, 175, 0, 0, 3, 0, 0, 0, 0 };
+settings g_set = { 720, 30, 100, 1, 0, 0, 4, 0, 1, 1, 0, 748, 856, 1, 2, 0, 240, 1, "", "", 0, 1, 1, 0, 0, 0, 0, 1, 20, 140, 0, 0, 0, 1, -1, -1, -1, 0, 0, 175, 0, 0, 3, 0, 0, 0, 0, 1 };
 static const struct { const char *name; int *at, from, to; } all[] = {
   { "map_song", &g_set.map_song, 0, 1 },
   { "resolution", &g_set.resolution, 480, 1080 }, { "fps", &g_set.fps, 30, 60 }, { "size", &g_set.size, 60, 180 }, { "microphone", &g_set.mic, 0, 1 },
@@ -13,7 +13,7 @@ static const struct { const char *name; int *at, from, to; } all[] = {
   { "live_map_dpi", &g_set.live_dpi, 80, 240 }, { "map_theme", &g_set.map_theme, 0, 2 }, { "touch_micros", &g_set.touch_micros, 0, 1 }, { "defaults", &g_set.defaults, 0, 9 }, { "phone_bars", &g_set.ui_theme, 0, 3 }      /* not "ui_theme" or "bars_theme": 3.4.5 to 3.4.8 saved values under those names that meant something else */,
   { "live_map_area", &g_set.live_area, 0, 3 }, { "live_map_edge_sides", &g_set.live_edge_x, -1, 300 }, { "live_map_edge_top", &g_set.live_edge_top, -1, 400 }, { "live_map_edge_bottom", &g_set.live_edge_y, -1, 400 },
   { "live_map_width", &g_set.live_w, 0, 3840 }, { "live_map_height", &g_set.live_h, 0, 3840 }, { "live_map_fill", &g_set.live_fill, 0, 1 }, { "guidance_source", &g_set.guidance_source, 0, 1 }, { "voice_volume", &g_set.voice_volume, 50, 300 }, { "turn_pictures", &g_set.turn_pictures, 0, 1 },
-  { "carlife", &g_set.carlife, 0, 1 }, { "carlife_nonce", &g_set.carlife_nonce, 0, 1 } };
+  { "carlife", &g_set.carlife, 0, 1 }, { "carlife_nonce", &g_set.carlife_nonce, 0, 1 }, { "carlife_cable", &g_set.carlife_cable, 0, 1 } };
 #define COUNT (int)(sizeof all / sizeof *all)
 
 static lock lk;

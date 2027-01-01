@@ -1,5 +1,7 @@
 # 让 Android Auto+ 支持国内小米手机投屏：可行性调研
 
+> **实现进展（2027-01-01，v3.6.3）**：路线 B 已落地——`core/carlife.c` + `src/carlife_session.c` + Wi-Fi 发现（3.6.1 起，CarWith 通道 3.6.2 实车通过）；官方百度 CarLife+ App 适配（发现/握手顺序/nonce，三星等）与 **4.2 节"USB 有线"路线（M3）现已实现**：AOA bulk 上的 8 字节复用头（通道号+长度，大端，通道 1–6）跑同一套会话，事实对照 QPlay 仓库反编译的百度 SDK 与其回环端口泵；WLAN（同一路由器）连法由网段扫描覆盖。4.2 节标注的"必须先验证"前提（手机 CarLife 引擎是否接受本车 `aoap.dll` 的配件身份）**仍未实车验证**——有线会话对此有诊断（25 秒无应答/非 CarLife 帧头时页面说明）。详见 `docs/CHANGELOG.md` 与 `docs/DETAILS.md` 的"CarLife 手机互联"一章。
+>
 > 调研日期：2026-12-30。本文只做技术选型与落地评估，未改动任何代码。
 > 结论先行：**短期最省事的是让小米手机装 AARE（开源 Android Auto 手机端）复用现有 AA 协议栈，车机零改动；真正的“原生支持小米 CarWith”需要在车机端新增百度 CarLife+ 车机协议（小米 CarWith 内置 CarLife 通道），无线优先、USB 需先验证。ICCOA Carlink 原生实现不可行。**
 >

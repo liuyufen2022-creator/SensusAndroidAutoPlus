@@ -116,7 +116,7 @@ static int held_by_service(void)
 /* ---- what is plugged in ---- */
 typedef struct { int there, at; WORD vendor, product; wchar_t serial[128]; } plugged;
 
-#define HINT "If the car has another USB socket, try that one: often only one of them does Android Auto."
+#define HINT "如果车上有另一个 USB 口，换那个试试：往往只有一个口能跑 Android Auto。"
 static volatile int stuck;                             /* the session ended because the phone took nothing any more */
 static wchar_t mute[128];                              /* the serial number of a phone that the driver did not react to */
 
@@ -234,13 +234,18 @@ static int await_accessory(u32 ms, const plugged *p)
   return 0;
 }
 
-static int put_into_accessory_mode(const plugged *p)
+static int put_into_accessory_mode(const plugged *p, const char *ask)
 {
   memset(&phone, 0, sizeof phone);
   phone.type = 0x100; phone.flags = 0x11; phone.vendor = p->vendor; phone.language = 0x409;
   memcpy(phone.serial, p->serial, sizeof phone.serial);
   for (int i = 1; i <= 3; i++) {
-    ui_link(0, "Phone found", i == 1 ? "Asking it for Android Auto ..." : is_mute(p->serial) ? "No answer yet. " HINT : "Asking it for Android Auto once more ...");
+    char d[280];
+    if (i == 1) fmt(d, sizeof d, "正在向它请求 %s ……", ask);
+    else if (is_mute(p->serial)) fmt(d, sizeof d, "还没有应答。%s", HINT);
+    else fmt(d, sizeof d, "再向它请求一次 %s ……", ask);
+    if (g_set.carlife) ui_carlife(1, 0, "CarLife", d);
+    else ui_link(0, "已找到手机", d);
     answer = -1;
     int ok = control(REGISTER, &phone, sizeof phone, 0, 0, 0);
     DWORD e = GetLastError();
@@ -338,8 +343,8 @@ static DWORD writer(void *unused)
         if (put && put <= (DWORD)(n - at)) { at += (int)put; bad = 0; continue; }
         if (!(__atomic_load_n(&session_live, __ATOMIC_ACQUIRE) && __atomic_load_n(&session_gen, __ATOMIC_ACQUIRE) == gen)) break;
         /* a phone whose Android Auto has not started yet does not take anything: give it time at the start, not later */
-        if (++bad > 3 && GetTickCount() - since > (session_stage() <= AA_VERSION ? 20000u : 4000u)) { stuck = 1; session_drop("the phone takes no data"); break; }
-        if (air ? gone : !cable()) { session_drop(air ? "the Wi-Fi connection has broken" : "the phone was unplugged"); break; }
+        if (++bad > 3 && GetTickCount() - since > (session_stage() <= AA_VERSION ? 20000u : 4000u)) { stuck = 1; session_drop("手机不收数据"); break; }
+        if (air ? gone : !cable()) { session_drop(air ? "Wi-Fi 连接断了" : "手机被拔掉了"); break; }
         if (!air) Sleep(50);
       }
     }
@@ -416,7 +421,7 @@ static void took_before(void)
 static void ask_for_plug(void)
 {
   now_is(PHONE_CARS);
-  ui_link(0, "Phone found", "The car's own Android Auto has it. Unplug the phone and plug it in again.");
+  ui_link(0, "已找到手机", "车机自带的 Android Auto 占用了它。拔掉手机再重新插上。");
   while (cable()) Sleep(200);
   now_is(PHONE_NONE);
   again = 0;
@@ -457,14 +462,14 @@ static int talk(void)                                  /* 1: the connection brok
       bytes += got; bad = 0; quiet = now; kept_then = kept;
       session_feed(b, got);
       if (GetTickCount() - now > tally.feed) tally.feed = GetTickCount() - now;
-      if (!by_air && session_crossed()) { crossed = 1; session_drop("the car's own Android Auto was reading from the phone as well"); break; }
+      if (!by_air && session_crossed()) { crossed = 1; session_drop("车机自带的 Android Auto 也在读手机"); break; }
     } else if (by_air) {
-      if (k < 0) { broke = session_stage() < AA_ENDED; session_drop("the Wi-Fi connection has ended"); break; }
+      if (k < 0) { broke = session_stage() < AA_ENDED; session_drop("Wi-Fi 连接结束了"); break; }
     } else {
       if (!ok && e) tally.failed++; else tally.empty++;
       if (!ok && e && bad++ < 5) LOGE("[usb] read failed, error %u", e);      /* failed with error 0: the driver's way to say that nothing has come */
-      if (now - quiet > 200 && !cable()) { session_drop("the phone was unplugged"); break; }
-      if (bad > 100) { session_drop("the USB driver gives nothing but errors"); break; }
+      if (now - quiet > 200 && !cable()) { session_drop("手机被拔掉了"); break; }
+      if (bad > 100) { session_drop("USB 驱动只会报错"); break; }
       if (now - t < 20) {                              /* back at once: another program has changed the wait */
         control(READ_TIMEOUT, &ms, 4, 0, 0, 0); control(READ_RETURN, &one, 4, 0, 0, 0);
         Sleep(5);
@@ -483,7 +488,7 @@ static int talk(void)                                  /* 1: the connection brok
     if (now - tick >= 100) { tick = now; session_tick(); took_check(); }
     /* a new start: the phone is told, and gets half a second to say goodbye */
     if (again && !leaving) { again = 0; leaving = 1; left = now; LOG("[usb] a new start is wanted"); session_bye(); }
-    if (leaving && now - left > 500) session_drop("started again");
+    if (leaving && now - left > 500) session_drop("又启动了");
   }
   __atomic_store_n(&session_live, 0, __ATOMIC_SEQ_CST);
   if (leaving) again = 1;                              /* the reader goes on without waiting for the button */
@@ -493,6 +498,31 @@ static int talk(void)                                  /* 1: the connection brok
   if (!leaving) { tally_tell(GetTickCount() - told_at); box_tell(); }
   LOG("[link] the session is over, %u bytes were read", bytes);
   return broke;
+}
+
+/* CarLife over the cable: the road the driver takes for Android Auto — the phone goes on its list and is reset into
+ * accessory mode — and then the CarLife session runs on the bulk stream (carlife_session.c: cl_cable_run). The phone's
+ * CarLife engine has to take the accessory for this to work; when it does not answer on the cable the session says so,
+ * and when there is no phone on the bus at all the Wi-Fi road (cl_run) goes on instead. 0: nothing to do over the cable. */
+static int carlife_cable(void)
+{
+  plugged q;
+  if (aoa == INVALID_HANDLE_VALUE && !open_driver()) return 0;
+  if (!cable()) {
+    memset(&q, 0, sizeof q);
+    look(&q);
+    if (!q.there) return 0;                                 /* no phone on the bus: the Wi-Fi road goes on */
+    if (!put_into_accessory_mode(&q, "CarLife")) {
+      ui_carlife(8, 1, "连接未成功", "手机没有变成 CarLife 配件。重新插拔一次数据线；一直不行的话，在 settings.txt 里设 carlife_cable = 0，只用 Wi-Fi 连接。");
+      return 1;
+    }
+  }
+  {
+    DWORD ms = 100, one = 1, wms = 3000;                    /* the driver's read and write manners, as talk() sets them */
+    control(READ_TIMEOUT, &ms, 4, 0, 0, 0); control(READ_RETURN, &one, 4, 0, 0, 0); control(WRITE_TIMEOUT, &wms, 4, 0, 0, 0);
+  }
+  cl_cable_run(aoa, cable);
+  return 1;
 }
 
 static DWORD reader(void *unused)
@@ -523,13 +553,14 @@ static DWORD reader(void *unused)
   took_before();
   thread_start("usb writer", writer, 0, 0, 245);
   for (;;) {
-    if (g_set.carlife) {                               /* CarLife+ (CarWith, Car+, CarLife+) over the Wi-Fi network; no certificate needed */
+    if (g_set.carlife) {                               /* CarLife+ (CarWith, Car+, CarLife+): over the cable when a phone is on the bus, else over the Wi-Fi network; no certificate needed */
+      if (g_set.carlife_cable && carlife_cable()) { Sleep(1500); continue; }
       cl_run();
       Sleep(600);
       continue;
     }
     if (!session_ready()) {                            /* without it no phone talks to us; until then all is left to the car's own app */
-      ui_link(0, "No certificate could be loaded", "");
+      ui_link(0, "证书加载失败", "");
       again = 0;
       Sleep(250);
       continue;
@@ -542,7 +573,7 @@ static DWORD reader(void *unused)
       if (!mine && attached == mark && g_set.take_over) {
         if (burnt) { ask_for_plug(); since = GetTickCount(); continue; }
         LOG("[usb] this phone was connected before this app listened: it is connected anew, so that the car's own Android Auto lets go of it");
-        ui_link(0, "Phone found", "Taking it over from the car ...");
+        ui_link(0, "已找到手机", "正在从车机手里接管它 ……");
         took(1);
         now_is(PHONE_COMING);
         u32 asked = GetTickCount();
@@ -552,7 +583,7 @@ static DWORD reader(void *unused)
         while (old_unit() && cable() && GetTickCount() - asked < LET_GO) Sleep(100);
       }
       mine = 1; mark = attached; listed = 1; now_is(PHONE_OURS);
-      ui_link(1, "Phone connected", "");
+      ui_link(1, "手机已连接", "");
       u32 began = GetTickCount();
       stuck = 0;
       talk();
@@ -594,7 +625,7 @@ static DWORD reader(void *unused)
       told = 0;
       if (net_find(air, sizeof air)) {
         __atomic_store_n(&by_air, 1, __ATOMIC_RELEASE);
-        ui_link(1, "Phone connected over Wi-Fi", "");
+        ui_link(1, "手机已通过 Wi-Fi 连接", "");
         int broke = talk();
         net_close();
         __atomic_store_n(&by_air, 0, __ATOMIC_RELEASE);
@@ -611,18 +642,18 @@ static DWORD reader(void *unused)
     if (!before.there) {
       if (!listed) { listed = 1; list_devices(); }
       if (GetTickCount() - seen_list > 30000) { seen_list = GetTickCount(); registered(known, 20); }
-      if (!told) ui_link(0, "Connect your phone", g_set.wireless && air[0] ? air : aoa == INVALID_HANDLE_VALUE ? "The unit's USB driver for phones cannot be opened: only Wi-Fi is possible."
-              : g_set.wireless ? "Plug it in and unlock it, or put the car on the phone's Wi-Fi hotspot." : "Plug it in with a USB cable and unlock it.");
-    } else if (before.vendor == 0x05AC) ui_link(0, "This is an iPhone", "Android Auto needs an Android phone.");
-    else if (!before.serial[0]) ui_link(0, "This device has no serial number", "The unit cannot ask it for Android Auto.");
-    else if (!g_set.take_over) ui_link(0, "Phone found", "Waiting for the car to switch it over (take_over = 0).");
+      if (!told) ui_link(0, "连接你的手机", g_set.wireless && air[0] ? air : aoa == INVALID_HANDLE_VALUE ? "车机的手机 USB 驱动打不开：只能用 Wi-Fi。"
+              : g_set.wireless ? "插上并解锁，或让车机连手机的 Wi-Fi 热点。" : "用 USB 数据线插上并解锁。");
+    } else if (before.vendor == 0x05AC) ui_link(0, "这是一台 iPhone", "Android Auto 需要安卓手机。");
+    else if (!before.serial[0]) ui_link(0, "这台设备没有序列号", "车机没法向它请求 Android Auto。");
+    else if (!g_set.take_over) ui_link(0, "已找到手机", "在等车机把它切换过来（take_over = 0）。");
     else if (!now.there) ;                             /* away for a moment, or taken out: the next looks tell */
     else if (tries < 2) {
       /* the car's own app does this by itself, usually within three seconds; two resets at once would only disturb each other */
       car_processes(0);
-      if (car_stock_app && GetTickCount() - since < 4000) ui_link(0, "Phone found", "Giving the car a moment to switch it over ...");
-      else { tries++; if (!put_into_accessory_mode(&before)) since = GetTickCount(); }
-    } else ui_link(0, "The phone does not switch to Android Auto", is_mute(before.serial) ? HINT " Otherwise unlock the phone, or try another cable." : "Unlock it, allow Android Auto, and try another cable. Then press Try again.");
+      if (car_stock_app && GetTickCount() - since < 4000) ui_link(0, "已找到手机", "给车机一点时间切换 ……");
+      else { tries++; if (!put_into_accessory_mode(&before, "Android Auto")) since = GetTickCount(); }
+    } else ui_link(0, "手机没有切换到 Android Auto", is_mute(before.serial) ? HINT "否则解锁手机，或换一根数据线。" : "解锁手机，允许 Android Auto，再换一根数据线。然后按“重试”。");
     Sleep(250);
   }
   return 0;
@@ -632,6 +663,6 @@ void usb_start(void)
 {
   wake = CreateEventW(0, 0, 0, 0);
   lock_init(&box_lk);
-  ui_link(0, "Starting", "");
+  ui_link(0, "正在启动", "");
   thread_start("usb reader", reader, 0, 256 * 1024, 240);
 }

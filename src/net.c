@@ -101,8 +101,8 @@ static int gateways(u32 *ip, int most)
 
 static const char *meaning(int e)
 {
-  return e == 10061 ? "refused: the phone is there, but its head unit server is not started" : e == 10060 || e == -2 ? "no answer" : e == 10013 ? "this unit's firewall does not permit it"
-       : e == 10050 || e == 10051 || e == 10065 ? "no way there" : "failed";
+  return e == 10061 ? "被拒绝：手机在，但它的车机服务器没启动" : e == 10060 || e == -2 ? "没有应答" : e == 10013 ? "车机的防火墙不允许"
+       : e == 10050 || e == 10051 || e == 10065 ? "过不去" : "失败";
 }
 
 static int ready_to(u32 s, int write, u32 ms)          /* 1 ready, 0 not yet, -1 error */
@@ -212,7 +212,7 @@ int net_find(char *text, int cap)
   if (g_set.phone_address[0]) {
     u32 a;
     if (parse(g_set.phone_address, &a)) count = add_ip(ip, count, room, a);
-    else { fmt(text, cap, "phone_address in the settings is not an address."); return 0; }
+    else { fmt(text, cap, "settings 里的 phone_address 不是一个地址。"); return 0; }
   }
   gw = gateways(gate, (int)(sizeof gate / sizeof *gate));
   for (int i = 0; i < gw; i++) if (is_internal(gate[i])) internal = 1;
@@ -241,8 +241,8 @@ int net_find(char *text, int cap)
     if (k == 8) { k = told_at++ % 8; told_ip[k] = ip[i]; told_e[k] = 0; }
     if (told_e[k] != e) { told_e[k] = e; LOG("[net] network %d, port %d: %s, error %d", i + 1, PORT, meaning(e), e); }
     if (!text[0] || e == 10061) {
-      if (e == 10061) fmt(text, cap, "The phone is on the Wi-Fi. On it, open Android Auto's settings, menu: Start head unit server.");
-      else fmt(text, cap, "Wi-Fi: %s (error %d).", meaning(e), e);
+      if (e == 10061) fmt(text, cap, "手机在 Wi-Fi 上。在手机上打开 Android Auto 的设置，菜单：Start head unit server（启动车机服务器）。");
+      else fmt(text, cap, "Wi-Fi：%s（错误 %d）。", meaning(e), e);
     }
   }
   return 0;
@@ -636,12 +636,12 @@ int cl_net_find(u32 *ip, char *text, int cap)
   int nc = 0, ng, nscan = 0, internal = 0, tried = 0, nf = 0;
   text[0] = 0;
   load();
-  if (!n.ok) { fmt(text, cap, "Wi-Fi is not ready."); return 0; }
+  if (!n.ok) { fmt(text, cap, "Wi-Fi 还没就绪。"); return 0; }
   firewall_permit(7240);
   if (g_set.phone_address[0]) {
     u32 a;
     if (parse(g_set.phone_address, &a)) cand[nc++] = a;
-    else { fmt(text, cap, "phone_address in the settings is not an address."); return 0; }
+    else { fmt(text, cap, "settings 里的 phone_address 不是一个地址。"); return 0; }
   }
   ng = gateways(gate, (int)(sizeof gate / sizeof *gate));
   for (int i = 0; i < ng; i++) if (is_internal(gate[i])) internal = 1;
@@ -676,10 +676,10 @@ int cl_net_find(u32 *ip, char *text, int cap)
     while (k < 8 && told_ip[k] != cand[i]) k++;
     if (k == 8) { k = told_at++ % 8; told_ip[k] = cand[i]; told_e[k] = -999; }
     if (told_e[k] != e) { told_e[k] = e; LOG("[net] CarLife, network %d, port 7240: %s, error %d", i + 1, meaning(e), e); }
-    if (e == 10061) fmt(text, cap, "The phone is on the Wi-Fi, but it does not listen for CarLife. Open CarLife+ / Car+ / CarWith on the phone, choose the wireless connection to this car, and stay on that page.");
-    else if (!text[0]) fmt(text, cap, "Wi-Fi: %s (error %d).", meaning(e), e);
+    if (e == 10061) fmt(text, cap, "手机在 Wi-Fi 上，但没有在监听 CarLife。在手机上打开 CarLife+ / Car+ / CarWith，选择到这台车的无线连接，并停在那个页面。");
+    else if (!text[0]) fmt(text, cap, "Wi-Fi：%s（错误 %d）。", meaning(e), e);
   }
-  if (!tried && !text[0]) fmt(text, cap, "The car is not in a Wi-Fi network. Join the phone's hotspot, or put the phone in the car's hotspot.");
+  if (!tried && !text[0]) fmt(text, cap, "车机不在任何 Wi-Fi 网络里。让车机连手机的热点、手机连车机的热点，或让两者连同一个路由器的 Wi-Fi。");
   nf = 0;
   cl_udp_ask(found, &nf, 10, cand, nc);                  /* the beacon on UDP 7999 and the answer on UDP 8999 */
   cl_in_poll();
@@ -702,6 +702,6 @@ int cl_net_find(u32 *ip, char *text, int cap)
     u32 hit = 0;
     if (scan_subnet(base, &hit)) { *ip = hit; return 1; }
   }
-  if (!text[0]) fmt(text, cap, "No phone with CarLife on this Wi-Fi network. Open CarLife+ / Car+ / CarWith on the phone, choose the wireless connection to this car, and stay on that page. If it stays unfound, put the phone's address in phone_address in AAProdigy/settings.txt.");
+  if (!text[0]) fmt(text, cap, "这个 Wi-Fi 网络里没有开着 CarLife 的手机。手机和车机要在同一个网络里（同一个路由器，或一方开热点、另一方连上）。在手机上打开 CarLife+ / Car+ / CarWith，选择到这台车的无线连接，并停在那个页面。一直找不到的话，把手机的地址写进 AAProdigy/settings.txt 的 phone_address；也可以用数据线直接连接。");
   return 0;
 }

@@ -1,0 +1,66 @@
+# Android Auto+ 更新说明
+
+本文件记录本 fork（在 [aaayd/SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus) 基础上）的每次变更。版本号与 `app.conf` 的 `VersionName` 一致；`sw_version` 是车机比较的安装代号。
+
+## v3.6.3（2027-01-01，sw_version DR，Version 76）
+
+### 一、官方百度 CarLife+ App 适配（三星等非小米手机）
+
+小米 CarWith 的 CarLife 通道在 v3.6.1/v3.6.2 已实车跑通；**官方百度 CarLife+ App**（三星、OPPO、vivo、荣耀等非小米手机使用）与它在车机端有三处不同，本版全部修复：
+
+1. **发现方式**。官方 CarLife+ 的手机在等待连接时，每 2 秒向 UDP 7999 发 beacon（百度官方车机库 WifiConnectManager 就是靠 7999 取得手机 IP），并对 UDP 8999 的查询应答。车机现在：
+   - 监听 UDP 7999 的 beacon，并向 UDP 8999 发送含 "carlifehost" 的查询；
+   - 在自己的 7 通道端口组（7240/8240/9240/9241/9242/9340/9440）上监听"手机反连车机"（MD-Lib 模式，`src/net.c` 的 `cl_in_*`）；
+   - 修复了 /24 网段扫描的字节序错误（此前扫的是错误的一个八位组，`scan_subnet`），并新增扫描**车机自身所在网段**——三星热点的网段通常不在 192.168.43/44/45.x 之列，这正是"一直找不到手机"的最可能原因。
+   - 仍找不到时，可在 `AAProdigy/settings.txt` 里用 `phone_address` 直接写手机 IP。
+2. **握手顺序**。官方 CarLife+ 要求 0x18003（设备信息）先于 0x18048（授权应答 nonce）发出，否则 0x1004b 授权被拒（carone 的实测记录）。现在车机在收到 0x10004（MD_INFO）后立即先发设备信息（`src/carlife_session.c`）。
+3. **nonce 格式**。官方 CarLife+ 要求时间串 `2.0;yyyy-MM-dd-HH-mm-ss`，CarWith/Car+ 要求 32 位 hex。现在默认 hex 起步，被拒后自动换时间串重试，并记住通过的那种格式，下次直接用（`carlife_nonce = 1` 仍可强制时间串，`carlife_nonce = 0` 为自动，默认）。
+
+配套：`tests/carlife_probe.py`（PC 端车机模拟探测脚本）同步增强——UDP 7999/8999 发现、MD-Lib 反连监听、nonce 自动切换（`--nonce auto` 默认）、网段扫描修复等，与车机端 v3.6.3 行为一致，可在 PC 上对着手机复现整个握手。
+
+### 二、CarLife 有线（USB）与 WLAN 连接支持
+
+CarLife 手机互联原有三种连法中的"手机热点"一种；本版补全另外两种：
+
+1. **WLAN（同一路由器）**：车机和手机连同一个 Wi-Fi 网络即可。发现机制与热点模式共用（网段扫描覆盖车机自身网段 + UDP 7999/8999 + `phone_address` 兜底），界面与文档已明确写出这种连法。
+2. **数据线（有线，新功能）**：手机插上车机 USB 数据口即可，无需热点。实现（`src/usb.c` 的 `carlife_cable()` + `src/carlife_session.c` 的 `cl_cable_run()`）：
+   - 车机沿 Android Auto 同一条驱动之路：把手机登记进 `aoap.dll` 的列表、复位端口让它进入配件模式（`put_into_accessory_mode`，消息按 CarLife 语境措辞）；
+   - 然后在 AOA bulk 字节流上跑同一套 CarLife+ 会话。bulk 上每帧带百度车机库的 **8 字节复用头**（4 字节通道号 + 4 字节长度，大端；通道 1–6 = 命令/视频/音乐/导航/语音/触控；数据通道过线缆没有）。事实读自 QPlay 仓库（deku772/QPlay）中反编译的百度 SDK（`com.baidu.carlifevehicle.connect.AOAConnectManager` 等）及其"回环端口泵"，与 carone 的无线实现共用同一套会话逻辑；
+   - 手机上的 CarLife 引擎须认这台车机的配件身份才会在线缆上应答。25 秒无任何字节时页面给出说明；若手机在线缆上跑的是 Android Auto 引擎（帧头不是 CarLife 复用头），立即提示"手机在这条数据线上说的不是 CarLife"；
+   - 新设置 `carlife_cable`（默认 1）：设 0 可强制 CarLife 只用 Wi-Fi；
+   - CarLife 模式下总线上没有手机时自动回落到 Wi-Fi 发现（`cl_run`），行为与从前一致。
+3. **实车验证状态**：无线热点（小米 CarWith，v3.6.2 实车通过）；官方 CarLife+（三星）与有线/ WLAN 为协议适配 + PC 端探测脚本验证，**实车验证欢迎反馈**（尤其：手机 CarLife 引擎是否接受本车 `aoap.dll` 的配件身份、有线下音频闭环——见 `docs/XIAOMI_PROJECTION_RESEARCH.md` 4.2/4.5 节的风险清单）。
+
+### 三、界面与文档汉化
+
+**车机界面全部改为简体中文**：
+
+- QML 页面：`qml/main.qml`（首页、设置、日志、询问对话框、高级设置）、`qml/Rescue.qml`（兜底页）、`qml/NumberKeys.qml`（数字键盘，含"切换/删除"键）。
+- C 代码里的界面文字：`src/session.c`（连接步骤名、失败说明）、`src/usb.c`（插线提示）、`src/net.c`（Wi-Fi 发现提示）、`src/carlife_session.c`（CarLife 步骤与故障说明）、`src/dim.c`（仪表盘转向词：直行/左转/稍左转/环岛……）、`core/aa.c`（失败原因）、`core/tls.c`（TLS 警报文字）。
+- 仪表盘（DIM）上的中文经 `src/words.c` 用车机 Qt 的 Volvo 字体绘制（该字体含中文，v3.6.0 起即如此）；主界面 QML 文字用车机 Qt 默认字体。若某台车机的默认字体缺中文而显示方块，请反馈（可改为显式指定 Volvo 字体族）。
+- 日志保持英文（诊断用，与上游一致）；设置键名、文件路径、代码注释保持原文。
+- 手机端菜单名（如 Start head unit server）在提示文字里保留英文原文并附中文，便于在手机上对照。
+
+**文档全部汉化/重写**：
+
+- `docs/DETAILS.md`：由英文改写为中文，并新增"CarLife 手机互联"一章（三种连法、有线实现、设置项）。
+- `THIRD-PARTY.md`：译为中文。
+- `README.md`：中文在前、英文在后（原有结构），补 CarLife 三种连法、有线/WLAN 说明与本文件链接。
+- `docs/CHANGELOG.md`：本文件（新增）。
+- `docs/XIAOMI_PROJECTION_RESEARCH.md`：保持原文（历史调研记录），顶部补实现进展注记。
+
+**测试同步更新**：`tests/page.py`、`tests/page51.py`、`tests/emulate.py`、`tests/core_test.py`、`tests/preview.py` 中断言的界面文字全部换成新的中文文案；`core_test.py` 的日志解码由 latin-1 改为 UTF-8（C 核心现在输出中文）。全数通过（与汉化前基线一致；`unicorn` 缺失导致的模拟器故事在 ARM64/Py3.15 上本就无法运行，基线相同）。
+
+## v3.6.2（2026-12-31，sw_version DQ）
+
+- CarLife/CarWith 视频修复：被从 NAL 中间切断的分片现在能正确解密（`core/carlife.c`）。
+- 实车验证：**小米手机 + Volvo V60 T5（2020 款）**，CarWith 通道，声音、图像、触控均正常。
+
+## v3.6.1（2026-12-30，sw_version DP）
+
+- CarLife 手机互联首版：在原有 Android Auto 协议栈之外单独适配百度 CarLife+ 车机端协议（`core/carlife.c`、`src/carlife_session.c`、`src/net.c` 的 Wi-Fi 发现），支持小米 CarWith 的 CarLife 通道：握手、RSA/AES 加密、H.264 视频、PCM 音频、触控；设置页新增"手机互联：Android Auto / CarLife"开关。
+- 另见 `docs/XIAOMI_PROJECTION_RESEARCH.md`（可行性调研）。
+
+## v3.6.0 及更早
+
+来自上游（aaayd/SensusAndroidAutoPlus 及其前身），见上游 README 与 git 历史。
