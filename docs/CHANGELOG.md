@@ -2,6 +2,16 @@
 
 本文件记录本 fork（在 [aaayd/SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus) 基础上）的每次变更。版本号与 `app.conf` 的 `VersionName` 一致；`sw_version` 是车机比较的安装代号。
 
+## v3.6.5（2027-01-02，sw_version DT，Version 112）——合并上游 beta 3.8.30–3.8.34
+
+合并上游 aaayd 的十个提交（beta 3.8.30 → 3.8.34，d25a0cb）：只取上游优化，本线特色全部保留（C 侧界面文字直接中文、CarLife 有线/WLAN 路径、语言行、中文文档）。
+
+- **音源**：`source_ours` 持久化（radio.c/settings.c）——手机播放中关车、下次以本应用为源启动时，不再追问声音归属，交还音源时记 "it was when the car was shut off, and the car goes on with it"；`session_key` 无手机时按键不再触发 sound_user。
+- **地图**：`map_card` 三档 0/1/2（关/应用/本应用）+ `map_no_card`——不真要显示转向时不再告诉手机"转向由车机显示"；地图关时 command(12,0) 把驾驶员显示还给原车。
+- **性能与修复**：语音按钮轮询无手机连接时 1–2ms→50ms（连接时仍 1ms），key_type 缓存上一次读懂的按键调用；`probe_many` 已耗时 ≥ ms 时跳出，不再算出超大超时。
+- **界面**："Phone link" 选择从设置外观页移到首页 How to connect（asking===4）；lang 包 "App's"→"App"、删 "Phone link" 键、zh-Hant "Ours = 本程式"；5 枚图标更新。
+- **测试**（WSL 全套件）：surface 123 / page 220 / page on 5.1 / core 168 / map thread / ring 61 / map colours 7 / sound decoder 8 / bluetooth 17 / bands 1 全绿；上游新故事 270–274（A9/A15）全过；cluster_test / clusterout / convert 三套件经 WSL 路径修复（cwd=OUT + 相对文件名——Windows exe 打不开 argv 里的 /mnt/... 路径）后全绿。19 个故事与 languages 4 项失败与合并前基线逐条相同（fork C 侧中文设计 vs 上游测试英文预期、WSL 字体度量），非本次合并引入。
+
 ## v3.6.4（2027-01-02，sw_version DS，Version 111）——两条线合并
 
 origin（don2ccc）的 main 换到了上游 beta 3.8.29 基线并带它自己的 CarLife 无线实现；本线（3.6.2 基线）带全部实车验证过的优化。两者合并为一份：以 3.8.29 基线为底，把本线的优化重新适配上去。
