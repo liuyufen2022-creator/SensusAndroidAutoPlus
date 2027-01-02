@@ -222,7 +222,7 @@ def press(name): view.grabWindow(); commands.clear(); root.setProperty("asking",
 state = lambda m, s, a, room=1: put(songRoom=room, map=m, display=2, mapSong=s, songAlone=a, connected=1)
 state(0, 0, 0); check("none", on() == (False, False)); r = press("song"); check("the song alone: it is asked for without the map, and the phone connected anew", r == ([(26, 1), (27, 1), (12, 3)], 2), r)
 state(3, 1, 1); shot("2-driver-song"); check("the song alone: Map is off, Music is on, and nothing for a map is there", on() == (False, True) and not any(find(n) for n in ("Transparency", "Live map", "Turn by turn", "Map zoom"))); r = press("maps"); check("the map to it: at once", r == ([(27, 0)], 0), r)
-state(3, 1, 0); shot("2-driver-both"); check("both", on() == (True, True)); r = press("maps"); check("the map away: the song stays, at once", r == ([(27, 1)], 0), r)
+state(3, 1, 0); shot("2-driver-both"); check("both", on() == (True, True)); r = press("maps"); check("the map away: all of it is the car's own again, at once", r == ([(12, 0)], 0), r)
 r = press("song"); check("the song away: the map stays, and nothing is asked", r == ([(26, 0)], 0), r)
 state(3, 1, 1); r = press("song"); check("the last one away: the display is the car's", r == ([(12, 0)], 0), r)
 state(3, 0, 0); check("the map alone", on() == (True, False)); r = press("maps"); check("away: the car's too", r == ([(12, 0)], 0), r)

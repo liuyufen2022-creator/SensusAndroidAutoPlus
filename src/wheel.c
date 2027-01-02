@@ -67,12 +67,15 @@ static void names(const volatile u32 *info)            /* for the log: who is in
 
 static u32 key_type(const volatile u32 *call)          /* of the button's call that lies there, 9: another call. Read twice the same a moment apart, as it is written word by word */
 {
+  static u32 key, kind, known;                         /* the one understood last: it lies there until the next call, and is not read twice again each time */
+  if (call[4] != KEY_CALL) { known = 0; return 9; }
+  if (known && call[5] == key && call[6] == kind) return key == KEY_VOICE ? kind : 9;
   for (int tries = 0; tries < 8; tries++) {
     u32 f = call[4], k = call[5], t = call[6];
-    if (f != KEY_CALL) return 9;
+    if (f != KEY_CALL) { known = 0; return 9; }
     for (volatile int i = 0; i < 3000; i++) { }        /* some microseconds */
     __sync_synchronize();
-    if (call[4] == f && call[5] == k && call[6] == t) return k == KEY_VOICE ? t : 9;
+    if (call[4] == f && call[5] == k && call[6] == t) { key = k; kind = t; known = 1; return k == KEY_VOICE ? t : 9; }
   }
   return 9;
 }
@@ -81,6 +84,15 @@ static void ask_phone(void)
 {
   int r = session_voice();
   LOG("[wheel] %s", r > 0 ? "the phone is asked to listen" : r < 0 ? "the phone listens already" : "no phone is connected");
+}
+
+/* ms until the next look. With a phone the next call follows within milliseconds, and nothing keeps the one before it. Without one the button has nobody
+ * to call, and a thousand looks a second would be all that the app does. An IHU 3.0 looks on as ever: the camera's word comes the same way */
+static u32 rest(u32 down)
+{
+  int stage = session_stage();
+  if (old_unit()) return down ? 1 : 2;
+  return stage > AA_IDLE && stage <= AA_RUNNING ? 1 : 50;
 }
 
 static DWORD wheel_thread(void *unused)
@@ -140,7 +152,7 @@ static DWORD wheel_thread(void *unused)
         down = 0;
       }
     }
-    Sleep(old_unit() && !down ? 2 : 1);                /* the next call follows within milliseconds, and nothing keeps the one before it */
+    Sleep(rest(down));
   }
   return 0;
 }

@@ -65,7 +65,7 @@ Item {
     property bool songThere: display > 0 && map === 3 && mapSong > 0
     property bool songNext: false                  // what the warning on a weak unit is about: the song alone
     function pickMaps(on) {
-        if (!on) command(songThere ? 27 : 12, songThere ? 1 : 0);
+        if (!on) command(12, 0);                   // off is the car's own again, whatever it shows there: until 3.8.33 a song below the map stayed, alone, as ours. Music alone is still its own switch
         else if (songThere) {
             command(27, 0);
             if (mapHeld) command(12, 3);           // tried again
@@ -111,7 +111,7 @@ Item {
     property int transparency: 20                  // of the card with the next turn on that live map, in percent
     property int mapWidth: 0                        // the live map's picture in a size of its own, for a driver display theme that shows more; 0: 640x480
     property int mapHeight: 0
-    property int turnCard: 1                        // the next turn on the live map: 0 our card, 1 the one the phone draws itself
+    property int turnCard: 1                        // the next turn on the live map: 0 our card, 1 the one the phone draws itself, 2 none
     property int mapZoom: 100                       // of the live map, in percent: more is nearer
     property int mapTouch: 0                        // 1: a test, the zoom is two buttons that send a pinch to the phone at once
     property int hudGuidance: 0                     // 1: the next turn on the windscreen's head-up display, in a car that has one
@@ -464,7 +464,6 @@ Item {
                     Column {
                         id: looks
                         y: 4; width: parent.width
-                        Choice { objectName: "phoneLink"; width: parent.width; height: rows.lineHeight; name: "Phone link"; values: [0, 1]; texts: ["Android Auto", "CarLife"]; now: plane.carlife; onPicked: plane.command(42, value) }
                         Choice { width: parent.width; height: rows.lineHeight; name: "Theme"; values: [0, 1, 2]; texts: ["Auto", "Light", "Dark"]; now: plane.night0; onPicked: plane.command(6, value) }
                         Choice { width: parent.width; height: rows.lineHeight; name: "Size"; values: [80, 100, 125, 0]; texts: ["Small", "Normal", "Large", plane.dpi > 0 ? plane.dpi + " dpi" : "DPI"]; now: plane.dpi > 0 ? 0 : plane.size; onPicked: plane.pickSize(value) }
                         Choice { width: parent.width; height: rows.lineHeight; name: "Resolution"; values: plane.fixedPicture !== 0 ? [720, 1080] : plane.oldUnit ? [480, 720, 1080] : [480, 720, 1080, 1280]; texts: plane.fixedPicture !== 0 ? ["720p", "1080p"] : ["480p", "720p", "1080p", "Portrait"]; now: plane.resolution; onPicked: { if (value !== now) { plane.command(3, value); plane.askAnew(); } } }
@@ -508,7 +507,7 @@ Item {
                 Slide { objectName: "transparency"; visible: rows.mapped && plane.turnCard === 0; width: parent.width; height: 80; name: "Transparency"; hint: "Turn card on the map"; now: plane.transparency; onPicked: plane.command(16, value) }
                 Card {
                     objectName: "turnCard"; visible: rows.mapped; width: parent.width; height: 80
-                    Choice { width: parent.width; height: 80; name: "Turn by turn"; values: [0, 1]; texts: ["Ours", "App's"]; now: plane.turnCard; onPicked: plane.command(25, value) }
+                    Choice { width: parent.width; height: 80; name: "Turn by turn"; values: [2, 1, 0]; texts: ["Off", "App", "Ours"]; now: plane.turnCard; onPicked: plane.command(25, value) }
                 }
                 Flip { objectName: "hudGuidance"; width: parent.width; height: 84; name: "Head-up display"; hint: "The next turn, in a car that has one"; now: plane.hudGuidance; onPicked: plane.command(29, value) }
             }
@@ -564,6 +563,7 @@ Item {
                 id: words
                 x: 28; y: 28; width: parent.width - 56; spacing: 24
                 Text { width: parent.width; color: plane.ink; font.pixelSize: 34; text: plane.asking === 4 ? plane.tr("How to connect") : plane.asking === 1 ? plane.tr("Size in dpi") : plane.asking === 3 ? plane.tr("This head unit lacks power") : plane.tr("Reconnect the phone?") }
+                Choice { objectName: "phoneLink"; visible: plane.asking === 4; width: 496; height: 64; values: [0, 1]; texts: ["Android Auto", "CarLife"]; now: plane.carlife; onPicked: plane.command(42, value) }      // which phone link: here, as neither page of settings has room for another line
                 Text { objectName: "homeWays"; visible: plane.asking === 4; width: parent.width; wrapMode: Text.WordWrap; color: plane.soft; font.pixelSize: 24; lineHeight: 1.15; textFormat: Text.PlainText
                        text: plane.carlife ? plane.tr("CarLife over Wi-Fi: join the car and the phone to the same Wi-Fi network (the phone's hotspot is easiest), then open CarLife, Car+ or CarWith on the phone and start the connection to this car.")
                            : (plane.wireless && plane.byItself ? "By cable: plug the phone in and unlock it." : plane.tr("By cable: plug the phone in and unlock it. It does not matter if it is plugged in already. While this app is open, the car's own Android Auto leaves the phone alone."))

@@ -388,6 +388,8 @@ void session_open(int wireless)
     if (c.map_edge_top + c.map_edge_y > 400) { c.map_edge_top = 44; c.map_edge_y = 72; }
     LOG("[session] the live map: %d dpi; the phone is told that %d points at each side, %d above and %d below are covered on the driver display (area %d)", c.map_dpi, c.map_edge_x, c.map_edge_top, c.map_edge_y, g_set.live_area);
     t_ours = !g_set.map_card && !turn_refused;
+    c.map_no_card = g_set.map_card != 1 && !turn_refused;      /* ours, or off: neither the phone's card nor ours */
+    if (g_set.map_card == 2) LOG("[session] turn by turn is off: the phone is asked to leave its card out of the live map, and none is drawn");
     int pw = g_set.live_w, ph = g_set.live_h, coded_w = 0, coded_h = 0, card = STRIP_Y + STRIP_H + 6, tight = 120, under = H_PLANE - SONG_Y + 6, high = H_PLANE;      /* card: the lowest that leaves our card out, in rows of the plane. With a song below the map less than that, tight: what is left is high enough to drive by. under: what the song takes */
     if (g_set.live_area == 3 && (g_set.live_w || g_set.live_h)) {      /* "自定义": a picture of another size, for a driver display that shows more than the car's own theme does */
       for (int k = 2; k <= 8 && pw >= 200 && ph >= 200 && !aa_map_coded(pw, ph, 0, 0); k++) {      /* larger than a phone sends, as a display of 2400x700: the same shape, a half, a third... of it */
@@ -510,9 +512,9 @@ void session_night(int n) { lock_in(&lk); at_night = n; if (core) aa_night(core,
 void session_location(int lat, int lon) { if (cl_active()) return; lock_in(&lk); placed = 1; place_lat = lat; place_lon = lon; if (core) aa_location(core, lat, lon); lock_out(&lk); }
 void session_key(int code)
 {
+  if (cl_active()) { sound_user(); cl_key_in(code); return; }
+  if (!core) return;      /* no phone: a key is nobody's wish for music, see sound_user */
   sound_user();
-  if (cl_active()) { cl_key_in(code); return; }
-  if (!core) return;
   lock_in(&lk); aa_key(core, code, 1); aa_key(core, code, 0); lock_out(&lk);
 }
 /* The phone's calls go over the car's Bluetooth. Twenty seconds are given: a phone that is told the car's address connects by itself. Its address stays in this function. */

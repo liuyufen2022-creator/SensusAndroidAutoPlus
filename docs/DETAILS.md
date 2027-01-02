@@ -64,7 +64,7 @@ Android Auto+ 开着时，车机自带的 Android Auto 被挡在手机外面。�
 **我们自己的字库里没有的文字**（阿拉伯文、希伯来文、泰文、中文……），实时地图上的街道、距离或歌曲，由车机自己的 Qt 用 Volvo 的字体画（`src/words.c`），在页面线程上，随地图的下一张画面排进去。做不到的车机显示问号，日志有 `[words]` 行。
 
 ## CarLife 手机互联
-设置里把"手机互联"选为 **CarLife**（`carlife = 1`）后，本应用改说百度 CarLife+ 车机协议：小米 CarWith 的 CarLife 通道、OPPO Car+、vivo Jovi InCar、荣耀车联和官方百度 CarLife+ App 都走它。协议核心在 `core/carlife.c`（握手、RSA/AES 加密、H.264 视频、PCM 音频、触控），与 Android Auto 的 `core/aa.c` 并列；会话在 `src/carlife_session.c`。Android Auto 原有功能不受影响。
+把手机互联选为 **CarLife** 后（首页 *How to connect* 下的选择，或 `settings.txt` 里 `carlife = 1`），本应用改说百度 CarLife+ 车机协议：小米 CarWith 的 CarLife 通道、OPPO Car+、vivo Jovi InCar、荣耀车联和官方百度 CarLife+ App 都走它。协议核心在 `core/carlife.c`（握手、RSA/AES 加密、H.264 视频、PCM 音频、触控），与 Android Auto 的 `core/aa.c` 并列；会话在 `src/carlife_session.c`。Android Auto 原有功能不受影响。
 
 **三种连法（v3.6.3 起都支持）：**
 
@@ -81,6 +81,16 @@ Android Auto+ 开着时，车机自带的 Android Auto 被挡在手机外面。�
 ## 3.8.29 基线带来的东西（合并线）
 
 圆环七段 logo 的首页与 wording 语言机制（3.8.27–3.8.29 上游改动）、无线服务（`service/wireless.c` → AAProdigyWireless.exe）、HUD（`hud/` → AAProdigyHud.dll）、`src/radio.c` 与 `src/bands.c`（车机声音来源）、`core/join.c`、`qml/AddressKeys.qml`、`app-wireless.conf`、`docs/WIRELESS.md`。本 fork 的优化（中文、CarLife 有线 AOA 路径、设置页修复、慢链路降档、fps 15）已在该基线上重新适配。
+
+## 3.8.30–3.8.34 上游带来的东西（第二次合并）
+
+- **连接后画面立即出现（3.8.30）**：修复连接建立时若正开着某个页面，首页仍停在旧的绿色"已连接"画面、要按一次按钮才切到手机画面的问题。
+- **"Turn by turn" 三档（3.8.31）**：`map_card` 从 0/1 扩为 0/1/2——0（Ours）我们的转弯卡片压地图上边缘、1（App）手机导航应用自己画大卡片、2（Off，新增）实时地图上什么都不显示转弯。只有 0 和 2 才告诉手机"车机显示转弯"（UI 元素 5），手机便让出自己的卡片；3.8.23–3.8.30 之间总是告诉，手机自己的卡片多半就没了。设置页"Turn by turn"对应三个选项。
+- **以手机声音启动的车接着放（3.8.32）**：播放中熄火的车再启动时，本应用就是车的声音来源。应用把上次看到时的来源记在 `source_ours`（设置文件里，由应用自己写）；这一程第一眼看到的来源还是自己且上次也是，就不往回让，手机一到就接着放。3.8.21–3.8.31 之间应用把这当成"收音机被本应用打开而中断"，去要它记住的来源，于是上一程的收音机一直响到手机来了为止（每辆车的日志里每次启动都能看到）。以收音机熄火的车照旧以收音机启动。
+- **语音按钮的轮询（3.8.33，PR #79）**：没有手机时方向盘语音按钮从每秒查 1000 次降到 20 次。
+- **地图关掉、仪表完整还给车机（3.8.34）**：设置里仪表盘的 *Map* 关掉后，显示屏马上显示没有本应用时它自己的东西——开着本应用的声音时就是带封面的歌（3.8.34 起；之前地图下方那首歌会孤零零留着、由应用自己画）。想要那个：**Map 关着、Music 开着**。*Music* 是单独的开关（`song_alone = 1`：手机继续画它的地图，被 strip.c 盖过去）；地图关着时歌单独居中显示，IHU 3.0 上手机说了还带进度条。IHU 3.0 上 *Background* 选歌的底色：*Plain*（随主题浅/深）或 *Cover*（`song_cover = 1`，自己的封面铺满、模糊压暗供白字）。封面在标题后最多五秒才到，之前留着上一首的；没有封面的歌在素底上。两个都关，显示屏就是车机的。
+- **ring 图标瘦身**：七段 ring 的图改为单色 16 档渐变，省约 40 kB。
+- **CarLife 选项挪到首页（3.8.33 起）**：设置页两页都放不下多一行，"Android Auto / CarLife" 的选择现在在首页 *How to connect* 下面（`asking = 4` 时出现），不再在设置页；`settings.txt` 的 `carlife` 键照旧。
 
 **有线的实车情况（2027-01-01 晚）：** 手机进配件模式后 bulk 双向沉默——车机写超时、读 0 字节；车机自带的 Android Auto 应用走同一条驱动路同样沉默（`0 times data`），故车机应用层代码排除；沉默在驱动绑定/线/USB 口/手机四者之一，换件定位（手机→线→口）进行中，详见 CHANGELOG 的实车测试记录。手机 CarLife 引擎是否接受本车 `aoap.dll` 的配件身份（调研记录见 `docs/XIAOMI_PROJECTION_RESEARCH.md` 4.2 节）与有线下的音频闭环仍待定位完成。遇到"手机在这条数据线上说的不是 CarLife"的提示，说明手机在线缆上跑的是 Android Auto 引擎——改用 Wi-Fi，或确认手机上的 CarLife/CarWith 已选有线连接。
 
@@ -100,10 +110,10 @@ Android Auto+ 开着时，车机自带的 Android Auto 被挡在手机外面。�
 `AAProdigy/settings.txt`，每行 `name = value`；不在里面的保持原样：`resolution` 480/720/1080，`portrait` 0/1（1：向手机要 720x1280，显示其中 720x824 而不是 628x720；设置页"分辨率"下的"竖屏"也是它；Android Auto 18.2 的手机做得到；不成则应用自己回到 0），`fps` 30/60，`size` 60-180，`dpi` 60-400（代替 `size`；0：按 `size`），`wireless` 0/1，`wifi_aac` 0/1（1：Wi-Fi 下音乐走 AAC），`driver_display` 0/1/2，`driver_display_map` 0/1/2/3，`phone_address`（很少要用：应用自己找不到的手机的地址——不是网络的网关、不是 Android 热点常分的地址、traceroute 也够不着），`night` 0 车/1 白天/2 夜，`microphone` 0/1（0：手机收到静音；它的开关和 `wireless` 的开关只在关掉时出现在设置页；没有该硬件的车机不好使），
 `take_over` 0/1/2（0：从不自己把手机切过来；2：从车机自带的 Android Auto 手里接管失败后再试一次；之后把 U 盘拔掉），`guidance_over_radio` 0/1，
 `from_car_start` 0/1/2（只对 [3.0 构建](#与车机自带的-android-auto-并存)：应用关着时挡住车机自带 Android Auto 的服务。0：只在 IHU 3.0 上开，1：开，2：关），
-`pictures_ahead` 1-10，`decoder_30` 0/1（IHU 3.0；1：试验解码器 `vdp.c`），`protocol` 1-7（1.x 版本；实时地图见上文），`map_card` 0/1（1：手机把下一个转弯自己画进实时地图），`card_transparency` 0-100（百分比，我们的卡片在时生效；设置页"透明度"也是它），`map_song` 0/1（1：歌曲带封面在实时地图下方；设置页"音乐"也是它。下一次连接起手机把地图抬高让位。手机没报名字前地图占全高；暂停的歌也占着。`live_map_edge_top` 和 `live_map_edge_bottom` 挤不下它时不显示，日志会说），
+`pictures_ahead` 1-10，`decoder_30` 0/1（IHU 3.0；1：试验解码器 `vdp.c`），`protocol` 1-7（1.x 版本；实时地图见上文），`map_card` 0/1/2（1：手机把下一个转弯自己画进实时地图；2：实时地图上什么都不显示转弯，3.8.31 起），`card_transparency` 0-100（百分比，我们的卡片在时生效；设置页"透明度"也是它），`map_song` 0/1（1：歌曲带封面在实时地图下方；设置页"音乐"也是它。下一次连接起手机把地图抬高让位。手机没报名字前地图占全高；暂停的歌也占着。`live_map_edge_top` 和 `live_map_edge_bottom` 挤不下它时不显示，日志会说），
 `live_map_dpi` 80-240（手机在实时地图上画东西的大小，不设时 140；越小越小；我们带转弯的卡片保持大小），`map_theme` 0/1/2（仪表盘地图随车昼/夜、总是浅色、总是深色），
 `hide_clock` 0/1，`right_hand_drive` 0/1，`bluetooth_address`，`keep_pictures` 0/1，`full_screen` 0/1，`small_layout` 0/1（0：不要求手机适配小视图），`language`（界面语言 id，见"界面语言"一节；空：按回退顺序），`carlife_cable` 0/1（1：CarLife 也走 USB 数据线），`fps` 现在接受 15（慢链路用），
-`carlife` 0/1（1：手机互联改用 CarLife+ 协议，见[CarLife 手机互联](#carlife-手机互联)），`carlife_nonce` 0/1（授权应答 0x18048 的 nonce 形式：0 自动——先用 32 位 hex（CarWith/Car+），被拒后换时间串（官方 CarLife+）并记住通过的那种；1 强制时间串），`carlife_cable` 0/1（1：CarLife 模式下乡数据线也连，总线上的手机先走有线；0：只用 Wi-Fi）
+`carlife` 0/1（1：手机互联改用 CarLife+ 协议，见[CarLife 手机互联](#carlife-手机互联)），`carlife_nonce` 0/1（授权应答 0x18048 的 nonce 形式：0 自动——先用 32 位 hex（CarWith/Car+），被拒后换时间串（官方 CarLife+）并记住通过的那种；1 强制时间串），`carlife_cable` 0/1（1：CarLife 模式下乡数据线也连，总线上的手机先走有线；0：只用 Wi-Fi），`source_ours` 0/1（应用自己写的"上次是本应用的声音"记录，3.8.32 起；一般不用碰）
 
 ## 日志
 `\HDD3\homebrew\logs\AAProdigy\view.log`，所有 homebrew 应用共用的文件夹。不往 U 盘写东西。服务每程写几行到应用自己文件夹的 `view-service.log`。里面没有名字、号码、标题、街道或地址。

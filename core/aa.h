@@ -64,6 +64,7 @@ typedef struct {
   int map_w;                                           /* how much of its width: AA_MAP_H for a square, AA_MAP_LIVE_W for the whole plane of a 12.3-inch display */
   int map_pic_w, map_pic_h;                            /* 0: as map_w says. Else a picture of this size is asked for, in the middle of the smallest size Android Auto has that
                                                           holds it, see aa_map_coded. Odd numbers too: the phone then leaves one point more empty at the right or below */
+  int map_no_card;                                      /* 1: the phone leaves the next turn out of that map: it is shown by us, or wanted nowhere. 0: the navigation app draws its own card into it */
   int map_beside;                                       /* 1: it runs beside the big picture, from the start and during a call too, told to the phone as it was seen to work on an IHU 3.0 */
   int map_ahead;                                        /* so many of its pictures may be on their way unanswered; 0: one */
   int map_theme;                                       /* 0: by day and night as the big picture, 1: light, 2: dark, whatever the hour: the driver display is dark all day */

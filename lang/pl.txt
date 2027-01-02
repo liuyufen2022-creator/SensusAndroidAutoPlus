@@ -72,7 +72,7 @@ Transparency = Przezroczystość
 Turn card on the map = Karta manewru
 Turn by turn = Manewry
 Ours = Nasze
-App's = Z nawigacji
+App = Z nawigacji
 Head-up display = Wyświetlacz przezierny (HUD)
 The next turn, in a car that has one = Następny manewr, jeśli samochód go ma
 Frames ahead (cable) = Klatki z wyprzedzeniem (kabel)
@@ -141,7 +141,6 @@ How to connect = Jak połączyć
 Close = Zamknij
 
 ; CarLife+ (Xiaomi CarWith, OPPO Car+, vivo Jovi InCar, Baidu CarLife+)
-Phone link = Połączenie
 CarLife = CarLife
 CarLife is connected = CarLife jest połączony
 CarLife over Wi-Fi: join the car and the phone to the same Wi-Fi network (the phone's hotspot is easiest), then open CarLife, Car+ or CarWith on the phone and start the connection to this car. = CarLife przez Wi-Fi: oba urządzenia w tej samej sieci; w telefonie otwórz CarLife, Car+ lub CarWith i rozpocznij połączenie.

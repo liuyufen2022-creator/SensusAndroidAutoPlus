@@ -313,6 +313,7 @@ int sound_claimed(void) { return __atomic_load_n(&by_right, __ATOMIC_ACQUIRE) ||
 static int left_to_car(void)
 {
   if (!g_set.keep_radio || old_unit() || asked_here()) return 0;
+  if (radio_went_on()) return 0;                       /* the car went on with the phone's sound from the last drive: there is no radio to keep */
   if (g_set.keep_radio == 2 && !lost_at) return 0;     /* as the car's own Android Auto: a phone that asks for the sound gets it, and the car changes its source. But once another source was
                                                           chosen, only somebody's wish brings it back: in a car the phone asked again 2.5 s after the radio was chosen, and the radio was gone */
   if (!pressed_on_phone()) return 1;

@@ -21,7 +21,7 @@ import sys
 import time
 
 from PIL import Image
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB
+from unicorn import Uc, UcError, UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_BLOCK, UC_MODE_THUMB
 from unicorn.arm_const import *
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -201,6 +201,7 @@ class Thread:
 def run(t, result=None):
     global current, stop
     current, stop = t, None
+    t.runs = getattr(t, "runs", 0) + 1                 # how often it was woken
     uc.context_restore(t.ctx)
     if result is not None: set_reg(R[0], result & 0xFFFFFFFF)
     try: uc.emu_start(t.pc, BACK)
@@ -1688,7 +1689,7 @@ def story_12():
     check("without it the log names those that are there", "a list of 17348 bytes with 1 programs: HMIMAIN" in the_log(), the_log()[-600:])
     for i, n in enumerate(("HMIMAIN", "TEL", "ANDROIDAUTOX", "DIPO", "ANDROID", "RADIO", "PLAYER", "ANDROIDAUTO", "BT")): program(i, n)
     advance(2500); check("and finds it by its name", "can be heard, program 7 of 9" in the_log(), the_log()[-600:])
-    hold(); check("held without a phone: nothing happens", "[wheel] no phone is connected" in the_log(), the_log()[-600:])
+    hold(); check("held without a phone: nothing happens", "the phone is asked" not in the_log(), the_log()[-600:])
     p = new_phone(); plug(p); check("a phone is connected", session(p), p.stage)
     hold(); check("held: the phone gets one long press of the search key", (p.holds, p.keys) == ([(84, 1)], []), (p.holds, p.keys, the_log()[-600:]))
     p.message(0, 17, pb((1, 1))); advance(100); hold(); check("not again while it listens", len(p.holds) == 1, p.holds)
@@ -4344,7 +4345,14 @@ def story_200():
     def hold(*seen, stays=3):
         for kind, wait in ((0, 800), (1, 600), (2, 300)): key(kind, kind in seen, stays); advance(wait)
         p.message(0, 17, pb((1, 1))); p.message(0, 17, pb((1, 2))); advance(500); n = len(p.holds); p.holds.clear(); return n
-    start(); place(4); advance(5000); p = new_phone(); plug(p); check("a phone is connected", session(p) and "can be heard" in the_log(), p.stage)
+    code = [0]; uc.hook_add(UC_HOOK_BLOCK, lambda uc, at, size, data: code.__setitem__(0, code[0] + size))      # from the start on: put in later it misses what has run already
+    def work(ms=1000):                                   # how often the busiest thread wakes in a second, and how many bytes of code all of them go through in one
+        before, was = {t: getattr(t, "runs", 0) for t in threads}, code[0]; advance(ms)
+        return max(getattr(t, "runs", 0) - before.get(t, 0) for t in threads) * 1000 // ms, (code[0] - was) * 1000 // ms
+    start(); place(4); advance(5000); tell(AA | 1); advance(100); a = work(); tell(AA | 2, 3, 2); advance(100); b = work()
+    check("no phone: the button means nothing, and nothing looks for it all the time", "can be heard" in the_log() and a[0] <= 60, a)
+    check("the button's last word, which stays there, makes no work", b[1] < 1.5 * a[1], (a, b))
+    p = new_phone(); plug(p); check("a phone is connected", session(p), p.stage); a = work(); check("with one the button is looked at every millisecond", a[0] >= 900, a)
     a = [hold(0, 1, 2, stays=ms) for ms in (3, 3, 3, 2, 2, 2)]; check("each hold asks the phone once, though its word stays for 2 or 3 ms only", a == [1] * 6, a)
     a = hold(1, 2); check("the press was not seen: the hold counts", a == 1 and "its press was not seen" in the_log(), a)
     a = hold(1); check("only the hold was seen", a == 1, a)
@@ -4458,6 +4466,52 @@ def story_269():
     r.p.message(5, 0x8002, b""); a = quietly(n + 2); advance(4000); check("and when that is said, the radio is asked for again", a and Dipo.sent[-1] == 0x11, Dipo.sent)
     touch(); r.p.message(0, 18, pb((1, 1))); a = quietly(len(Dipo.sent) + 1); advance(900); check("a finger on the picture, and the phone has the sound again", Dipo.sent[-1] == 0x92 and r.p.last(0, 19) == GAIN, (Dipo.sent, r.p.last(0, 19)))
     check("closed", close())
+
+
+def story_270():
+    """the pages are open and a phone connects afresh: its picture comes by itself, nobody has to press anything"""
+    start(); place(4); advance(4000); p = new_phone(); plug(p); check("a picture", session(p)); [(video(p, i), advance(33)) for i in range(1, 12)]; advance(300)
+    emit("command(int,int)", 13, 1); advance(600); check("the pages, the picture put away", props["pages"] == 1 and "picture put away" in the_log(), props["pages"])
+    unplug(); advance(3000); check("the phone goes: the pages stay", props["pages"] == 1 and props["connected"] == 0, (props["pages"], props["connected"]))
+    p = new_phone(); plug(p); check("it comes again", session(p)); [(video(p, i), advance(33)) for i in range(1, 12)]; advance(600)
+    check("and its picture is there at once", props["pages"] == 0 and props["projecting"] == 1 and "a phone connects: its picture comes" in the_log(), (props["pages"], props["projecting"])); check("closed", close())
+
+
+def story_271():
+    """turn by turn: Off, App or Ours. Off and Ours: the phone is asked to leave its card out of the live map. App: it is not, and draws it. (That ours is drawn: story 113)"""
+    def left_out(p): return [m for m in unpb(dict(unpb(one(p.services[11][1], 4)))[11]) if m[0] == 5]
+    text = lambda: open(os.path.join(DATA, "settings.txt")).read()
+    want_map(); open(os.path.join(DATA, "settings.txt"), "a", newline="").write("map_card = 2\r\n"); s = make_30(); start(); place(4); advance(4000)
+    p = new_phone(); plug(p); check("up", session(p)); with_map(p); check("off: the phone is asked to leave its card out, and none is ours", props["turnCard"] == 2 and p.asked == 43 and left_out(p) == [(5, 5)] and "turn by turn is off" in the_log(), (props["turnCard"], p.asked, left_out(p)))
+    p.message(9, 0x8003, pb((1, 1))); p.message(9, 0x8004, pb((1, "\u00d6stergatan"), (2, 1), (3, 4))); p.message(9, 0x8005, pb((1, 350))); advance(2500); check("a turn comes: not shown by us", "shown by us" not in the_log())
+    emit("command(int,int)", 25, 1); unplug(); advance(3000); p = new_phone(); plug(p); check("the app's: up", session(p)); with_map(p)
+    check("the phone is not told to leave its card out, and draws it", props["turnCard"] == 1 and left_out(p) == [] and "map_card = 1" in text(), left_out(p))
+    emit("command(int,int)", 25, 0); unplug(); advance(3000); p = new_phone(); plug(p); check("ours: up", session(p)); with_map(p); check("left out again", props["turnCard"] == 0 and left_out(p) == [(5, 5)] and "map_card = 0" in text(), left_out(p))
+    emit("command(int,int)", 25, 2); advance(300); check("off is kept", "map_card = 2" in text())
+
+
+def story_272(keep=2):
+    """Car audio: a car that was shut off while the phone played starts with this app as its source. It goes on with it: the radio of before is not asked for"""
+    u = Unit(0x92, "keep_radio = %d\r\ndefaults = 5\r\nlast_source = 17\r\nsource_ours = 1\r\n" % keep); text = lambda: open(os.path.join(DATA, "settings.txt")).read()
+    start(); place(4); advance(5000); check("setting %d: nothing is asked of the car, and the log says why" % keep, Dipo.sent == [] and Dipo.source == 0x92 and "when the car was shut off" in the_log(), Dipo.sent)
+    r = Radio.__new__(Radio); r.connect(); every.append(r.flow); a = r.wants(1); check("the phone that comes gets the sound and is heard, and the page shows it", a == GAIN and r.heard(500) > 400 and Dipo.sent == [] and props["carAudio"] == 1, (a, Dipo.sent, props.get("carAudio")))
+    u.plays(0x11); advance(1500); check("the radio is chosen: that is kept for the next start", "source_ours = 0" in text() and "last_source = 17" in text(), text())
+    every.remove(r.flow); unplug(); advance(1000); place(1); advance(1000); place(4); u.plays(0x92); a = u.follow(1); check("and the app opened after that gives the sound back, as before", a == 0x11, Dipo.sent)
+    advance(500); check("which is kept too", "source_ours = 0" in text(), text())
+
+
+def story_273():
+    """the same with Car audio: Stays on"""
+    story_272(1)
+
+
+def story_274():
+    """Phone link: CarLife (PR 65). Without a phone on the Wi-Fi it looks, says so and leaves the cable alone; switched back, Android Auto is as before"""
+    os.makedirs(DATA, exist_ok=True); open(os.path.join(DATA, "settings.txt"), "a", newline="").write("carlife = 1\r\n"); text = lambda: open(os.path.join(DATA, "settings.txt")).read()
+    start(); place(4); advance(6000); check("it looks for a phone with CarLife, and the page knows the choice", "[cl] looking for a phone" in the_log() and props["carlife"] == 1, the_log()[-400:])
+    p = new_phone(); plug(p); advance(4000); check("a phone on the cable is not spoken to", p.stage == 0 or not session(p), p.stage)
+    emit("command(int,int)", 42, 0); advance(40000); check("switched back: kept", "carlife = 0" in text() and props["carlife"] == 0, text()[-200:])
+    unplug(); advance(1500); p = new_phone(); plug(p); check("and Android Auto connects as ever", session(p), p.stage)
 
 
 def story_267():

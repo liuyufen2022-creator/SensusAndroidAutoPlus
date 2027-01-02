@@ -229,7 +229,7 @@ public:
     case 17: if (v < 1 || v > 12) return; g_set.unacked = v; break;
     case 19: case 20: if (v < 0 || v > 3840) return; if (what == 19) g_set.live_w = v; else g_set.live_h = v; break;      /* the live map's picture in a size of one's own, as it is typed: used with both there and "Full" chosen */
     case 21: g_set.live_fill = v != 0; break;           /* a picture of a size of its own over all of the plane, or in its own shape. Not on the page: Full fills */
-    case 25: g_set.map_card = v != 0; break;           /* the next turn on the live map: our card, or the one the phone draws into its map itself; at the next connection */
+    case 25: g_set.map_card = v == 0 || v == 2 ? v : 1; break;      /* 0 ours, 1 the app's, 2 none */           /* the next turn on the live map: our card, or the one the phone draws into its map itself; at the next connection */
     case 28: g_set.car_position = v != 0; break;       /* where the car is, from the phone's own GPS or from the car's; at the next connection */
     case 29: g_set.hud_guidance = v != 0; hud_dare(); hud_start(); break;      /* the head-up display; chosen anew, a try that ended badly is forgotten */
     case 30: if (v < 60 || v > 170) return; g_set.live_dpi = 140 * v / 100; break;      /* the live map's zoom in percent, 84 to 238 dpi: Google Maps goes by the size in dp; at the next connection */
@@ -516,6 +516,9 @@ private:
     if (net_air() != air_said) { air_said = net_air(); set("air", air_said); }
     if (!same(u.phone, said.phone)) set("phone", u.phone);
     if (u.stage != said.stage) set("stage", u.stage);
+    if (u.connected && !said.connected && pages) {      /* a phone that comes has its picture at once: in a car the pages stayed, green and connected, until a button was pressed */
+      pages = 0; set("pages", 0); LOG("[view] a phone connects: its picture comes, the pages are put away"); show();
+    }
     if (u.connected != said.connected) set("connected", u.connected);
     if (u.projecting != said.projecting) set("projecting", u.projecting);
     if (u.video_bad != said.video_bad) set("videoBad", u.video_bad);

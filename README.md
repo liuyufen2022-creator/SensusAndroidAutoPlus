@@ -19,7 +19,7 @@ Android Auto+ 可在 Volvo Sensus IHU 3.2 车机上运行，支持 Android Auto 
 - **Android Auto：** 保持原项目的有线和 Wi-Fi 使用方式。
 - **本版本为合并线（v3.6.4）**：上游 beta 3.8.29 基线（圆环首页、语言系统、无线服务 AAProdigyWireless、HUD、radio.c 等）与本线全部优化（中文界面、CarLife 有线 AOA 路径、设置页溢出修复、慢链路自动降档、fps 支持 15）合为一份；有线等优化已在 3.8.29 基线上重新适配。
 - **界面语言**：默认简体中文（`lang/zh-Hans.txt`）；可在 `settings.txt` 的 `language`、Homebrew 语言或车机上报语言里改（另含 `lang/zh-Hant.txt`、`pl.txt`、`lt.txt`）；英文内置。
-- **CarLife 手机互联（独立适配的 CarLife+ 协议）：** 在车机设置中将 **手机互联（Phone link）** 设为 **CarLife**，即可连接百度 CarLife+，或小米 CarWith / OPPO Car+ / vivo Jovi InCar / 荣耀车联中的 CarLife 通道。CarLife 与 Android Auto 是两套不同的协议，本 fork 在原有 Android Auto 协议栈之外**单独适配了 CarLife+ 车机端协议**（握手、RSA/AES 加密、H.264 视频、PCM 音频、触控），Android Auto 原有功能保持不变。
+- **CarLife 手机互联（独立适配的 CarLife+ 协议）：** 在应用首页 *How to connect*（连接方法）下把手机互联选为 **CarLife**（或在 `settings.txt` 里设 `carlife = 1`），即可连接百度 CarLife+，或小米 CarWith / OPPO Car+ / vivo Jovi InCar / 荣耀车联中的 CarLife 通道。CarLife 与 Android Auto 是两套不同的协议，本 fork 在原有 Android Auto 协议栈之外**单独适配了 CarLife+ 车机端协议**（握手、RSA/AES 加密、H.264 视频、PCM 音频、触控），Android Auto 原有功能保持不变。
 - **CarLife 的三种连法（v3.6.3）：**
   1. **手机热点**：手机开热点并停留在 CarLife/CarWith 的无线连接等待页面，让车机连上该热点，然后打开 Android Auto+。
   2. **WLAN（同一路由器）**：车机和手机连同一个 Wi-Fi 网络（同一路由器），其余相同。
@@ -74,7 +74,7 @@ Android Auto+ runs on Volvo Sensus IHU 3.2 head units and supports Android Auto 
 ## Features (latest release: v3.6.3)
 
 - **Android Auto:** The original wired and Wi-Fi behavior remains unchanged.
-- **CarLife phone link (separate CarLife+ protocol adaptation):** In the head unit settings, set **Phone link** to **CarLife** to connect to Baidu CarLife+ or the CarLife channel in Xiaomi CarWith, OPPO Car+, vivo Jovi InCar or Honor Auto. CarLife and Android Auto are two different protocols; on top of the existing Android Auto stack this fork **separately implements the CarLife+ head-unit protocol** (handshake, RSA/AES encryption, H.264 video, PCM audio, touch). The existing Android Auto behavior is unchanged.
+- **CarLife phone link (separate CarLife+ protocol adaptation):** On the app's first page, under **How to connect**, choose **CarLife** (or set `carlife = 1` in settings.txt) to connect to Baidu CarLife+ or the CarLife channel in Xiaomi CarWith, OPPO Car+, vivo Jovi InCar or Honor Auto. CarLife and Android Auto are two different protocols; on top of the existing Android Auto stack this fork **separately implements the CarLife+ head-unit protocol** (handshake, RSA/AES encryption, H.264 video, PCM audio, touch). The existing Android Auto behavior is unchanged.
 - **Three ways to connect (v3.6.3):**
   1. **Phone hotspot:** open CarLife+ (or the CarLife plugin in CarWith) on the phone and leave it waiting for the car, with the hotspot enabled; let the car join that hotspot, then open Android Auto+.
   2. **WLAN (the same router):** put the car and the phone on the same Wi-Fi network; the rest is the same.

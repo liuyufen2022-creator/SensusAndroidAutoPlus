@@ -54,7 +54,7 @@ class Host(C.Structure):
 
 
 class Config(C.Structure):
-    _fields_ = [(n, C.c_int) for n in "width height fps margin_w margin_h dpi touch_w touch_h unacked rhd mic hide_clock map_dpi map_w map_pic_w map_pic_h map_beside map_ahead map_theme map_edge_x map_edge_top map_edge_y map_touch silence aac sound_ahead location turn_pictures touch_micros ui_theme".split()] + \
+    _fields_ = [(n, C.c_int) for n in "width height fps margin_w margin_h dpi touch_w touch_h unacked rhd mic hide_clock map_dpi map_w map_pic_w map_pic_h map_no_card map_beside map_ahead map_theme map_edge_x map_edge_top map_edge_y map_touch silence aac sound_ahead location turn_pictures touch_micros ui_theme".split()] + \
                [("bluetooth", C.c_char * 20), ("bluetooth_waits", C.c_int), ("protocol", C.c_int), ("name", C.c_char * 40), ("version", C.c_char * 24), ("seed", C.c_ubyte * 32), ("wifi_address", C.c_char * 20), ("wifi_name", C.c_char * 36), ("wifi_key", C.c_char * 68), ("wifi_channel", C.c_int)]
 
 
@@ -407,7 +407,7 @@ def main():
 
     # ---- the small map ----
     MAP = 11
-    p = phone(trusts=own); u.start(C.byref(u.config(map_dpi=240, map_w=480))); u.maps.clear(); u.events.clear(); talk(u, p)
+    p = phone(trusts=own); u.start(C.byref(u.config(map_dpi=240, map_w=480, map_no_card=1))); u.maps.clear(); u.events.clear(); talk(u, p)
     m = p.services[11][1]; v = unpb(one(m, 4)); ui = unpb(one(v, 11))
     check("the map: a second screen for the driver display, square in the middle", p.services[11][0] == 3 and dict(m)[1] == 3 and dict(m)[6] == 1 and dict(m)[7] == 1 and dict(v)[1] == 1 and dict(v)[3] == 320 and dict(v)[5] == 240
           and dict(unpb(one(ui, 1)))[3] == 160 and dict(ui)[5] == 5 and p.services[12] == (4, [(5, 1)]), (m, v, ui))
@@ -427,7 +427,8 @@ def main():
         p = phone(trusts=own); u.start(C.byref(u.config(map_dpi=240 * (i % 2), map_w=480)))
     # ---- the live map of an IHU 3.0: beside the big picture, and the next turn is ours to show ----
     def told(**k): p = phone(trusts=own); u.start(C.byref(u.config(**k))); talk(u, p); return p
-    live = dict(map_dpi=140, map_w=640, map_beside=1, map_ahead=2, map_edge_x=80, map_edge_top=140, map_edge_y=44)
+    t = told(protocol=43, map_dpi=140, map_w=640); check("the app's own turn card: the phone is not told that the car shows the turns", 5 not in dict(unpb(dict(unpb(one(t.services[11][1], 4)))[11])), t.services[11])
+    live = dict(map_dpi=140, map_w=640, map_no_card=1, map_beside=1, map_ahead=2, map_edge_x=80, map_edge_top=140, map_edge_y=44)
     t = told(protocol=43, **live); check("no theme is told for the map unless one is chosen: the phone goes by the hour", 4 not in dict(unpb(dict(unpb(one(t.services[11][1], 4)))[11])), t.services[11])
     for theme in (1, 2):
         t = told(protocol=43, map_theme=theme, **live); check("the map's theme %d is told with what the gauges cover, and not for the big picture" % theme, dict(unpb(dict(unpb(one(t.services[11][1], 4)))[11])).get(4) == theme and 11 not in dict(unpb(one(t.services[1][1], 4))), t.services[11])
@@ -439,7 +440,7 @@ def main():
     t = told(protocol=43, ui_theme=3); check("ui_theme 3: automatic, and named", dict(unpb(dict(unpb(one(t.services[1][1], 4)))[11])).get(4) == 0)
     t = told(protocol=6, ui_theme=1); check("not for a phone that is asked for 1.6", 11 not in dict(unpb(one(t.services[1][1], 4))), t.services[1])
     before = told(bluetooth=b"00:11:22:33:44:55", hide_clock=1).told
-    live = dict(map_dpi=140, map_w=640, map_beside=1, map_ahead=2, map_edge_x=80, map_edge_top=140, map_edge_y=44)
+    live = dict(map_dpi=140, map_w=640, map_no_card=1, map_beside=1, map_ahead=2, map_edge_x=80, map_edge_top=140, map_edge_y=44)
     p = told(protocol=43, hide_clock=1, **live); o, m = (dict(unpb(one(p.services[k][1], 4))) for k in (11, 1))
     sides = lambda k: tuple(dict(unpb(one(unpb(o[11]), k)))[i] for i in (1, 2, 3, 4))      # top, bottom, left, right
     check("4.3 is asked for, from which on the phone leaves its card out of the map", p.asked == 43 and one(unpb(o[11]), 5) == 5, (p.asked, o))

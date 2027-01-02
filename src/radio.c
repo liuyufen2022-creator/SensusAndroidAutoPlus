@@ -29,6 +29,7 @@ static volatile int playing, pending;                  /* the source, 0: not kno
 static volatile u32 since, shown_at, took_at;
 static volatile int picked;                            /* by the button: 1 the car's sound, 2 the phone's */
 static int visible;
+static volatile int went_on;                           /* this app was the source when the last run ended, and is as this one begins: the car goes on with what it played */
 static u32 back_at[3];                                 /* when it was given back: at most three times a minute */
 static int often(void) { return back_at[0] && (int)(GetTickCount() - back_at[0]) < 60000; }
 
@@ -118,6 +119,7 @@ static int just_opened(void)
 int radio_unasked(void)
 {
   if (!able() || !g_set.last_source || often()) return 0;
+  if (__atomic_load_n(&went_on, __ATOMIC_ACQUIRE)) return 0;
   return __atomic_load_n(&pending, __ATOMIC_ACQUIRE) || (__atomic_load_n(&playing, __ATOMIC_ACQUIRE) != OURS && just_opened());
 }
 
@@ -131,6 +133,7 @@ int radio_take(void)
   return request(OURS);
 }
 
+int radio_went_on(void) { return able() && __atomic_load_n(&went_on, __ATOMIC_ACQUIRE); }
 int radio_state(void) { int p = __atomic_load_n(&playing, __ATOMIC_ACQUIRE); return !able() || !p || !g_set.last_source ? 0 : p == OURS ? 1 : 2; }
 void radio_pick(int car) { __atomic_store_n(&picked, car ? 1 : 2, __ATOMIC_RELEASE); }
 static void pick(int what)
@@ -152,8 +155,8 @@ void radio_opened(int on)                              /* the app is on the scre
 static void given(void)                                /* the source is ours: by whom? */
 {
   u32 t = __atomic_load_n(&took_at, __ATOMIC_ACQUIRE);
-  int why = t && (int)(GetTickCount() - t) < PATIENCE + 2000 ? 1 : sound_claimed() ? 2 : !just_opened() ? 3 : !g_set.last_source ? 4 : often() || failed >= 2 ? 5 : 0;
-  static const char *const text[] = { "the app was opened and nobody has asked for music: what played before goes on", "as asked for", "somebody has asked for music", "it was chosen in the car", "it is not known what played before", "it was given back too often" };
+  int why = t && (int)(GetTickCount() - t) < PATIENCE + 2000 ? 1 : sound_claimed() ? 2 : went_on ? 6 : !just_opened() ? 3 : !g_set.last_source ? 4 : often() || failed >= 2 ? 5 : 0;
+  static const char *const text[] = { "the app was opened and nobody has asked for music: what played before goes on", "as asked for", "somebody has asked for music", "it was chosen in the car", "it is not known what played before", "it was given back too often", "it was when the car was shut off, and the car goes on with it" };
   LOG("[radio] the car's sound is ours: %s", text[why]);
   if (why == 1) failed = 0;
   if (why) return;
@@ -186,13 +189,18 @@ static DWORD radio_thread(void *unused)
       if (now != was) {
         LOG("[radio] the car plays its source %x, before that %x", now, was);
         __atomic_store_n(&usable, 1, __ATOMIC_RELEASE);
-        if (now == OURS && !pending) __atomic_store_n(&pending, able() && !sound_claimed() && just_opened() && g_set.last_source, __ATOMIC_RELEASE);      /* before the other thread can see it as ours for good */
+        /* A car that is shut off while the phone plays starts with this app as its source, and opens it. That is not the radio being ended by an app that was
+           opened: in cars the radio of days before came on then, until the phone was there (3.8.21 to 3.8.31). Only at the first look of a run. */
+        if (!was) __atomic_store_n(&went_on, now == OURS && g_set.source_ours, __ATOMIC_RELEASE); else if (now != OURS) __atomic_store_n(&went_on, 0, __ATOMIC_RELEASE);
+        if (now == OURS && !pending) __atomic_store_n(&pending, !went_on && able() && !sound_claimed() && just_opened() && g_set.last_source, __ATOMIC_RELEASE);      /* before the other thread can see it as ours for good */
         __atomic_store_n(&playing, now, __ATOMIC_RELEASE);
         if (now == OURS) { given(); __atomic_store_n(&pending, 0, __ATOMIC_RELEASE); }
         else if (now != CARPLAY && now != ANDROID_AUTO && now != g_set.last_source) { g_set.last_source = now; settings_save(); }      /* what a phone played cannot go on without it */
         __atomic_store_n(&took_at, 0, __ATOMIC_RELEASE);      /* what was asked for has come, or something else: the next wish is a new request, not one that is "on its way" */
       }
     }
+    int ours = playing == OURS;
+    if (playing && ours != g_set.source_ours) { g_set.source_ours = ours; settings_save(); }      /* after it was given back, if it was */
     u32 t = __atomic_load_n(&took_at, __ATOMIC_ACQUIRE);
     if (t && t != judged && (int)(GetTickCount() - t) > PATIENCE) {
       judged = t;

@@ -72,7 +72,7 @@ Transparency = 透明度
 Turn card on the map = 地图上的转向卡片
 Turn by turn = 转向指引
 Ours = 本应用
-App's = 手机应用
+App = 导航应用
 Head-up display = 抬头显示
 The next turn, in a car that has one = 有抬头显示的车可显示下一个转向提示
 Frames ahead (cable) = 提前发送的帧数（有线）
@@ -141,7 +141,6 @@ How to connect = 如何连接
 Close = 关闭
 
 ; CarLife+ (Xiaomi CarWith, OPPO Car+, vivo Jovi InCar, Baidu CarLife+)
-Phone link = 手机互联
 CarLife = CarLife
 CarLife is connected = CarLife 已连接
 CarLife over Wi-Fi: join the car and the phone to the same Wi-Fi network (the phone's hotspot is easiest), then open CarLife, Car+ or CarWith on the phone and start the connection to this car. = Wi-Fi 版 CarLife：让手机和车机在同一个网络里——车机连手机的热点、手机连车机的热点，或两者连同一个路由器的 Wi-Fi。在手机上打开 CarLife、Car+ 或 CarWith，发起到这台车的无线连接。

@@ -71,8 +71,8 @@ Lower: more road = 調低可看得更遠
 Transparency = 透明度
 Turn card on the map = 地圖上的轉向提示卡
 Turn by turn = 轉向提示
-Ours = Android Auto+
-App's = 導航程式
+Ours = 本程式
+App = 導航程式
 Head-up display = 抬頭顯示器
 The next turn, in a car that has one = 配備抬頭顯示器的車輛可顯示下一個轉向提示
 Frames ahead (cable) = 預送影格數（有線）
@@ -141,7 +141,6 @@ How to connect = 如何連線
 Close = 關閉
 
 ; CarLife+ (Xiaomi CarWith, OPPO Car+, vivo Jovi InCar, Baidu CarLife+)
-Phone link = 手機連結
 CarLife = CarLife
 CarLife is connected = CarLife 已連線
 CarLife over Wi-Fi: join the car and the phone to the same Wi-Fi network (the phone's hotspot is easiest), then open CarLife, Car+ or CarWith on the phone and start the connection to this car. = 透過 Wi-Fi 使用 CarLife：讓車機與手機連上同一個 Wi-Fi 網路（最簡單的方式是使用手機熱點），再於手機上開啟 CarLife、Car+ 或 CarWith，開始連線到本車。

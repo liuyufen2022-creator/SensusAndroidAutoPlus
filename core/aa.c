@@ -343,7 +343,7 @@ static void send_services(aa *s)
     pb_int(&v, 5, c->map_dpi);
     if (c->map_beside) { pb_int(&v, 7, 800); pb_int(&v, 9, c->map_dpi); } else pb_int(&v, 8, 10000);
     pb_int(&v, 10, 3);
-    more_of_it(&v, beside, above, c->map_edge_x, c->map_edge_top, c->map_edge_y, 5, c->map_theme ? c->map_theme : -1);      /* the turns are shown by us: the phone need not draw them on it */
+    more_of_it(&v, beside, above, c->map_edge_x, c->map_edge_top, c->map_edge_y, c->map_no_card ? 5 : 0, c->map_theme ? c->map_theme : -1);      /* 5: turns are shown by the car, so the phone leaves its card out. Said only if that is wanted: from 3.8.23 to 3.8.30 it was said to every phone, and the app's own card was gone */
     pb_init(&w, b, sizeof b);
     pb_int(&w, 1, 3);
     pb_sub(&w, 4, &v);

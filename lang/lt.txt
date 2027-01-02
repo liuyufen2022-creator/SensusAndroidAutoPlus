@@ -72,7 +72,7 @@ Transparency = Skaidrumas
 Turn card on the map = Posūkio kortelė
 Turn by turn = Posūkiai
 Ours = Mūsų
-App's = Navigacijos
+App = Navigacijos
 Head-up display = Projekcinis ekranas
 The next turn, in a car that has one = Kitas posūkis ant stiklo, jei automobilis tai turi
 Frames ahead (cable) = Kadrai iš anksto (laidu)
@@ -141,7 +141,6 @@ How to connect = Kaip prisijungti
 Close = Užverti
 
 ; CarLife+ (Xiaomi CarWith, OPPO Car+, vivo Jovi InCar, Baidu CarLife+)
-Phone link = Ryšys
 CarLife = CarLife
 CarLife is connected = „CarLife“ prijungta
 CarLife over Wi-Fi: join the car and the phone to the same Wi-Fi network (the phone's hotspot is easiest), then open CarLife, Car+ or CarWith on the phone and start the connection to this car. = CarLife per Wi-Fi: abu į to paties tinklo; telefone atverkite CarLife, Car+ arba CarWith ir pradėkite ryšį.

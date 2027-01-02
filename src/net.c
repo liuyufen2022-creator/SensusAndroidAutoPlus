@@ -407,7 +407,9 @@ static int probe_many(const u32 *ip, int count, u32 ms, u32 *hit)
     set wr, ex;
     wr.count = 0; ex.count = 0;
     for (int i = 0; i < ns && i < 64; i++) { wr.s[wr.count++] = so[i]; ex.s[ex.count++] = so[i]; }
-    long t[2] = { 0, (long)((ms - (GetTickCount() - start)) * 1000) };
+    u32 gone = GetTickCount() - start;
+    if (gone >= ms) break;                             /* or what is left would be a huge number */
+    long t[2] = { 0, (long)((ms - gone) * 1000) };
     int r = n.select(0, 0, &wr, &ex, t);
     if (r <= 0) break;
     for (int k = 0; k < ns; k++) {
