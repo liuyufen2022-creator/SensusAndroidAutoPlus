@@ -95,14 +95,15 @@ def compare(exe, made):
             if given is None:
                 cut = sent[0].index(b"\0\0\1\x65"); given, want = [sent[0][:cut], sent[0][cut:]] + sent[1:], [(0, 0, 0, 0)] + [(1,) + s for s in seen]
             else: want = [(1,) + s for s in seen]
-            write(os.path.join(OUT, "one.bin"), given); r = subprocess.run([exe, os.path.join(OUT, "one.bin")], capture_output=True, text=True, check=True).stdout.split("\n")
+            # a relative name and cwd=OUT: under WSL a Windows exe cannot open a /mnt/... path handed to it as an argument
+            write(os.path.join(OUT, "one.bin"), given); r = subprocess.run([exe, "one.bin"], capture_output=True, text=True, check=True, cwd=OUT).stdout.split("\n")
             got = [(int(a), int(b), int(c), int(d, 16)) for a, b, c, d in (l.split() for l in r[:len(want)])]
             if got != want: sys.exit("FAILED %s%s: picture %d is not the same" % (name, how, [g == w for g, w in zip(got, want)].index(False)))
             assert r[len(want)].endswith("left 0"), r[len(want)]
         print("  ok %s: %d pictures the same, bit for bit; %s" % (name, len(seen), r[len(want)]))
         # one picture gets lost: nothing from there to the next key frame, then the same again
         lost, nxt = 10, next(i for i in range(1, len(sent)) if b"\0\0\1\x65" in sent[i]); given = sent[:lost] + sent[lost + 1:]
-        write(os.path.join(OUT, "one.bin"), given); r = subprocess.run([exe, os.path.join(OUT, "one.bin")], capture_output=True, text=True, check=True).stdout.split("\n")
+        write(os.path.join(OUT, "one.bin"), given); r = subprocess.run([exe, "one.bin"], capture_output=True, text=True, check=True, cwd=OUT).stdout.split("\n")
         got = [(int(a), int(d, 16)) for a, _, _, d in (l.split() for l in r[:len(given)])]
         want = [(1, s[2]) for s in seen[:lost]] + [(-1, 0)] * (nxt - lost - 1) + [(1, s[2]) for s in seen[nxt:]]
         if got != want: sys.exit("FAILED %s: with a picture lost, %d is wrong" % (name, [g == w for g, w in zip(got, want)].index(False)))
@@ -111,7 +112,7 @@ def compare(exe, made):
 
 def fuzz(exe, made, seconds):
     for k, name in enumerate(made):
-        write(os.path.join(OUT, "fuzz.bin"), made[name][0]); r = subprocess.run([exe, os.path.join(OUT, "fuzz.bin"), str(max(1, seconds // len(made))), str(k + 1)], capture_output=True, text=True)
+        write(os.path.join(OUT, "fuzz.bin"), made[name][0]); r = subprocess.run([exe, "fuzz.bin", str(max(1, seconds // len(made))), str(k + 1)], capture_output=True, text=True, cwd=OUT)
         if r.returncode: sys.exit("FAILED %s, damaged: %d %s" % (name, r.returncode, r.stdout + r.stderr))
         print("  ok %s, damaged: %s" % (name, r.stdout.strip()))
 

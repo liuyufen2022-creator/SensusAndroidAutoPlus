@@ -43,7 +43,8 @@ def picture(name, w, h, y_row, uv_row, crop, rows=None):
 def run(pic, *knobs):
     res = os.path.join(OUT, "clusterout.out")
     if os.path.exists(res): os.remove(res)
-    p = subprocess.run([EXE, pic, res] + list(knobs), capture_output=True, text=True, errors="replace", timeout=120)
+    # relative names and cwd=OUT: under WSL a Windows exe cannot open a /mnt/... path handed to it as an argument
+    p = subprocess.run([EXE, os.path.basename(pic), os.path.basename(res)] + list(knobs), capture_output=True, text=True, errors="replace", timeout=120, cwd=OUT)
     lines = p.stdout.splitlines()
     calls = [l for l in lines if not l.startswith("log")]
     left = dict(kv.strip().split(" ") if kv.strip().count(" ") == 1 else (kv.strip().rsplit(" ", 1)) for kv in calls[-1][6:].split(",")) if calls and calls[-1].startswith("left:") else {}
@@ -268,21 +269,22 @@ ok("broken text does no harm", not line("line-odd", "sign=99", "distance=\x01", 
 
 # ---- Japanese streets: letters-ja.bin (tools/make-letters-ja.py), read at the first letter that letters.h lacks ----
 JA = os.path.join(HERE, "assets", "letters-ja.bin")
+open(os.path.join(OUT, "letters-ja.bin"), "wb").write(open(JA, "rb").read())   # the knobs below name it as the exe sees it: cwd is OUT, and a Windows exe under WSL cannot open a /mnt/... path
 def ja(name, road, *knobs): return line(name, "sign=3", "distance=300 m", "road_hex=" + road.encode().hex(), *knobs)
 def same_line(a, b): a, b = shot(a), shot(b); return all(a(x, y) == b(x, y) for y in range(50, 134) for x in range(100, 540))
 ROUTE = "国道1号"                    # the number 1 national road
 ja("line-ja-none", ROUTE); line("line-ja-asked", "sign=3", "distance=300 m", "road=??1?")
 ok("without the file a Japanese street is question marks, as before", same_line("line-ja-none", "line-ja-asked"))
-c, wide, box, wrong, top = ja("line-ja", ROUTE, "ja=" + JA)
+c, wide, box, wrong, top = ja("line-ja", ROUTE, "ja=letters-ja.bin")
 ok("with it, it is written in its own letters, inside the line", not c and not wrong and wide == 1 and box == (100, 50, 539, 133) and not same_line("line-ja", "line-ja-none"), (c, wide, box, wrong))
-ja("line-ja-kana", "ひがしカタカナ", "ja=" + JA); ja("line-ja-kanji", "東京都渋谷区", "ja=" + JA)
+ja("line-ja-kana", "ひがしカタカナ", "ja=letters-ja.bin"); ja("line-ja-kanji", "東京都渋谷区", "ja=letters-ja.bin")
 ok("each letter its own picture: kana and kanji differ", not same_line("line-ja-kana", "line-ja-kanji"))
-ja("line-ja-latin", "Molenstraat", "ja=" + JA)
+ja("line-ja-latin", "Molenstraat", "ja=letters-ja.bin")
 ok("a street of Latin letters is as before, file or not", same_line("line-ja-latin", "line-short"))
-c, wide, box, wrong, top = ja("line-ja-long", "首都高速3号渋谷線　池尻大橋方面　用賀方面", "ja=" + JA)
+c, wide, box, wrong, top = ja("line-ja-long", "首都高速3号渋谷線　池尻大橋方面　用賀方面", "ja=letters-ja.bin")
 ok("a long Japanese name stays inside it too", not c and not wrong and box == (100, 50, 539, 133), (c, box, wrong))
 bad_ja = os.path.join(OUT, "letters-ja-bad.bin"); open(bad_ja, "wb").write(open(JA, "rb").read()[:5000])
-code, calls, left, lines, got = run(plain, "pictures=2", "sign=3", "distance=300 m", "road_hex=" + ROUTE.encode().hex(), "ja=" + bad_ja)
+code, calls, left, lines, got = run(plain, "pictures=2", "sign=3", "distance=300 m", "road_hex=" + ROUTE.encode().hex(), "ja=letters-ja-bad.bin")
 ok("a file cut short is refused, said in the log, and the letters stay question marks", not code and any("not as it should be" in l for l in lines), [l for l in lines if "strip" in l])
 
 # ---- a roundabout: the exit at its real angle, and the ring the right way round ----
