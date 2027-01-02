@@ -37,7 +37,11 @@ Android Auto+ 可在 Volvo Sensus IHU 3.2 车机上运行，支持 Android Auto 
 
 ## 安装
 
-1. 从[最新版本 v3.6.5](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/tag/v3.6.5)下载 `AndroidAutoPlus_v3.6.5.vbf`（[直接下载](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/download/v3.6.5/AndroidAutoPlus_v3.6.5.vbf)）。
+**方法一：Homebrew 在线安装（推荐）。** 本仓库根目录带有 Homebrew（[SPAppstore](https://github.com/aaayd/SPAppstore)）索引 `spappstore.json` 及 `packages/` 中的安装包（v3.6.5，可回退到 v3.6.4 / v3.6.3）。在车机 Homebrew 中打开 **Repositories → Add repository**，输入 `liuyufen2022-creator/SensusAndroidAutoPlus` 并刷新，然后在 **Apps** 中选择 **Android Auto+** 安装或更新。车机需能访问 raw.githubusercontent.com；如不能，可将本仓库镜像到自有 HTTPS 主机后填写完整索引地址。
+
+**方法二：U 盘安装。**
+
+1. 从[最新版本 v3.6.5](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/tag/v3.6.5)下载 `SensusAndroidAutoPlus_v3.6.5.vbf`（[直接下载](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/download/v3.6.5/SensusAndroidAutoPlus_v3.6.5.vbf)）。
 2. 将 `.vbf` 放在 USB 随身碟的文件夹中，例如 `AAProdigy/`。**不要将 `.vbf` 放在 USB 根目录**：车辆自带的软件更新可能会将它误判为 Gracenote 更新，导致应用图标未安装。
 3. 在车机 Homebrew 中选择 **Repositories → Install from USB**，并按提示安装。
 
@@ -94,7 +98,11 @@ See [the detailed documentation](docs/DETAILS.md) for settings, logs, certificat
 
 ## Installation
 
-1. Download `AndroidAutoPlus_v3.6.5.vbf` from the [latest release](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/tag/v3.6.5) ([direct download](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/download/v3.6.5/AndroidAutoPlus_v3.6.5.vbf)).
+**Option 1: online via Homebrew (recommended).** This repository carries a Homebrew ([SPAppstore](https://github.com/aaayd/SPAppstore)) index `spappstore.json` and packages in `packages/` (v3.6.5, rollback to v3.6.4 / v3.6.3). In Homebrew on the head unit, open **Repositories → Add repository**, enter `liuyufen2022-creator/SensusAndroidAutoPlus` and refresh, then choose **Android Auto+** under **Apps** to install or update. The unit must be able to reach raw.githubusercontent.com; if it cannot, mirror this repository to your own HTTPS host and enter the full index address instead.
+
+**Option 2: from a USB stick.**
+
+1. Download `SensusAndroidAutoPlus_v3.6.5.vbf` from the [latest release](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/tag/v3.6.5) ([direct download](https://github.com/liuyufen2022-creator/SensusAndroidAutoPlus/releases/download/v3.6.5/SensusAndroidAutoPlus_v3.6.5.vbf)).
 2. Put the `.vbf` in a folder on a USB stick, for example `AAProdigy/`. **Do not put the `.vbf` in the USB root**: the car's own software updater may mistake it for a Gracenote update, and the app icon will not be installed.
 3. In Homebrew on the head unit, select **Repositories → Install from USB** and follow the prompts.
 

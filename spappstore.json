@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "name": "Sensus Android Auto+",
+  "apps": [
+    {
+      "id": "0x000000DA",
+      "name": "Android Auto+",
+      "version": "3.6.5",
+      "versionCode": 114,
+      "summary": "非官方 Android Auto，Volvo Sensus 3.2 车机，全屏，by Wi-Fi For Samsung / Carlife+",
+      "author": "liuyufen2022-creator",
+      "url": "packages/0x000000DA-3.6.5.zip",
+      "size": 2030624,
+      "sha256": "f1279ea81186634c67a56a94b3b444a50c93719a2031d0e4657bd9c13dbcef1e",
+      "ihu": [
+        "3.0",
+        "3.2"
+      ],
+      "icon": "images/0x000000DA.png",
+      "versions": [
+        {
+          "version": "3.6.4",
+          "versionCode": 111,
+          "url": "packages/0x000000DA-3.6.4.zip",
+          "size": 2069039,
+          "sha256": "63fcd3bfb479a5f69d46e7d7f8a9ed2d4608705e1c1e421a481e2d1b99557538",
+          "ihu": [
+            "3.0",
+            "3.2"
+          ]
+        },
+        {
+          "version": "3.6.3",
+          "versionCode": 79,
+          "url": "packages/0x000000DA-3.6.3.zip",
+          "size": 1914668,
+          "sha256": "f3bfc8177186ad87fcef45f0548f6a4254ba3c50c57d3dee3494d2fd9e4e8792",
+          "ihu": [
+            "3.0",
+            "3.2"
+          ]
+        }
+      ]
+    }
+  ]
+}
